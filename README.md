@@ -9,11 +9,11 @@
 **简体中文** · [English](README.en.md)
 
 [![macOS 14+](https://img.shields.io/badge/macOS-14%2B-24233f?style=flat-square)](docs/distribution.md)
-[![Apple Silicon](https://img.shields.io/badge/Apple_Silicon-arm64-7763c6?style=flat-square)](https://github.com/why-evolving/capture/releases/tag/v0.6.2)
-[![Public Preview](https://img.shields.io/badge/Preview-v0.6.2-458caa?style=flat-square)](https://github.com/why-evolving/capture/releases/tag/v0.6.2)
+[![Apple Silicon](https://img.shields.io/badge/Apple_Silicon-arm64-7763c6?style=flat-square)](https://github.com/why-evolving/capture/releases/tag/v0.7.1)
+[![Public Preview](https://img.shields.io/badge/Preview-v0.7.1-458caa?style=flat-square)](https://github.com/why-evolving/capture/releases/tag/v0.7.1)
 [![AGPL-3.0-only](https://img.shields.io/badge/License-AGPL--3.0--only-69978b?style=flat-square)](LICENSE)
 
-**[↓ 下载 Mac 版](https://github.com/why-evolving/capture/releases/download/v0.6.2/Capture-0.6.2-mac-arm64.zip)** · [全部版本](https://github.com/why-evolving/capture/releases) · [快速上手](#快速上手) · [开发文档](docs/README.md)
+**[↓ 下载 Mac 版](https://github.com/why-evolving/capture/releases/download/v0.7.1/Capture-0.7.1-mac-arm64.zip)** · [全部版本](https://github.com/why-evolving/capture/releases) · [快速上手](#快速上手) · [开发文档](docs/README.md)
 
 </div>
 
@@ -50,11 +50,21 @@
 <img src="docs/assets/readme/presets.png" alt="预设管理：命名样式列表、实时示例预览、截图默认标记与自动应用开关" width="100%">
 </details>
 
+### 在选区里标记，再复制
+
+框选后点箭头、方框或马赛克，直接在冻结画面上拖动。使用快速截图时，按住 **⌥ Option** 再松开鼠标，仅这一次停在选区；平时松手仍直接复制。
+
+- **改已画的标记**：轻点箭身或方框边缘，再点「这支箭头」或「这个方框」。换色或调线宽只影响这个对象。
+- **改下一笔**：选中箭头或方框工具，点「下一笔」。可选常用色、输入 HEX，或在 1–12 pt 间以 0.5 pt 为单位调节。
+- **分享敏感内容**：用实心遮挡盖住账号或取票码，再复制或导出 PNG。可编辑项目仍包含选区原图。
+
+<img src="docs/assets/readme/selection.png" alt="在冻结选区把箭头改为蓝色 5 pt，旁边的方框仍是红色；复制按钮位于选区下方" width="100%">
+
 ### 标注、提取、继续编辑
 
 箭头、文字、手绘与遮挡，裁剪与撤销重做；OCR 提取文字，置顶图片方便对照。可以保存可编辑的 `.capture` 项目，也可以按需开启本地历史。
 
-> 遮挡不会从可编辑项目中删除原图。对外分享请复制或导出处理后的图片，避免发送含原图的项目文件。
+> 带选区标记的项目使用 v2，请用 0.7.0 或更新版本打开。新版仍可打开 v1 项目。
 
 ### 录屏，快一点，也能调细一点
 
@@ -83,7 +93,7 @@
 
 ## 快速上手
 
-1. **[下载 v0.6.2 预览版](https://github.com/why-evolving/capture/releases/tag/v0.6.2)**，解压 ZIP，将 `Capture.app` 拖进「应用程序」。无需安装 Xcode。
+1. **[下载 v0.7.1 预览版](https://github.com/why-evolving/capture/releases/tag/v0.7.1)**，解压 ZIP，将 `Capture.app` 拖进「应用程序」。无需安装 Xcode。
 2. 打开 Capture，从菜单栏使用；按欢迎页指引授予屏幕录制权限。只有需要录制麦克风时才授权麦克风，系统要求时退出重开。
 3. 按截图快捷键框选，粘贴即可；想修饰时打开截后缩略图。
 
@@ -105,7 +115,7 @@
 从同一版本页面下载 ZIP 和 `.zip.sha256`，在二者所在目录运行：
 
 ```sh
-shasum -a 256 -c Capture-0.6.2-mac-arm64.zip.sha256
+shasum -a 256 -c Capture-0.7.1-mac-arm64.zip.sha256
 ```
 
 看到 `OK` 表示文件与提供的校验值一致。请从本仓库的 Release 页面获取文件。

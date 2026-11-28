@@ -9,11 +9,11 @@ A native macOS app for capturing, styling and sharing what is on your screen.
 [简体中文](README.md) · **English**
 
 [![macOS 14+](https://img.shields.io/badge/macOS-14%2B-24233f?style=flat-square)](docs/distribution.md)
-[![Apple Silicon](https://img.shields.io/badge/Apple_Silicon-arm64-7763c6?style=flat-square)](https://github.com/why-evolving/capture/releases/tag/v0.6.2)
-[![Public Preview](https://img.shields.io/badge/Preview-v0.6.2-458caa?style=flat-square)](https://github.com/why-evolving/capture/releases/tag/v0.6.2)
+[![Apple Silicon](https://img.shields.io/badge/Apple_Silicon-arm64-7763c6?style=flat-square)](https://github.com/why-evolving/capture/releases/tag/v0.7.1)
+[![Public Preview](https://img.shields.io/badge/Preview-v0.7.1-458caa?style=flat-square)](https://github.com/why-evolving/capture/releases/tag/v0.7.1)
 [![AGPL-3.0-only](https://img.shields.io/badge/License-AGPL--3.0--only-69978b?style=flat-square)](LICENSE)
 
-**[↓ Download for Mac](https://github.com/why-evolving/capture/releases/download/v0.6.2/Capture-0.6.2-mac-arm64.zip)** · [All releases](https://github.com/why-evolving/capture/releases) · [Quick start](#quick-start) · [Documentation](docs/README.md)
+**[↓ Download for Mac](https://github.com/why-evolving/capture/releases/download/v0.7.1/Capture-0.7.1-mac-arm64.zip)** · [All releases](https://github.com/why-evolving/capture/releases) · [Quick start](#quick-start) · [Documentation](docs/README.md)
 
 </div>
 
@@ -50,11 +50,21 @@ A native macOS app for capturing, styling and sharing what is on your screen.
 <img src="docs/assets/readme/presets.png" alt="Preset manager with named styles, a sample preview, a default marker and an automatic styling toggle" width="100%">
 </details>
 
+### Mark up the selection before you copy
+
+Draw an arrow, outline a box or pixelate a region directly on the frozen screen. In quick capture mode, hold **Option** as you release the mouse to mark up just this shot. Release normally to copy immediately.
+
+- **Change one mark:** click an arrow shaft or the edge of a box, then open its appearance button. The other marks keep their color and width.
+- **Set the next stroke:** choose the arrow or box tool and open **下一笔** (next stroke). Pick a swatch or enter a hex color; adjust the width from 1 to 12 pt in half-point steps.
+- **Share sensitive content:** cover it with solid redaction and copy or export a PNG. Editable projects retain the original selection.
+
+<img src="docs/assets/readme/selection.png" alt="A selected blue 5 pt arrow beside an unchanged red box, with the appearance panel open and Copy below the selection" width="100%">
+
 ### Annotate, extract and keep editing
 
 Arrows, text, freehand drawing and redaction, with cropping, undo and redo. Extract text with OCR and pin images for reference. Save an editable `.capture` project or enable optional local history.
 
-> Redaction does not remove the original image from an editable project. Share a copied or exported finished image rather than a project that still contains the original.
+> Projects with in-selection marks use format v2 and require Capture 0.7.0 or later. Capture still opens v1 projects.
 
 ### Record quickly, with room to fine-tune
 
@@ -83,7 +93,7 @@ Pause, resume, stop, preview, save and recover local MP4 recordings. Video captu
 
 ## Quick start
 
-1. **[Download the v0.6.2 preview](https://github.com/why-evolving/capture/releases/tag/v0.6.2)**, unzip it and move `Capture.app` into Applications. Xcode is not required to run the app.
+1. **[Download the v0.7.1 preview](https://github.com/why-evolving/capture/releases/tag/v0.7.1)**, unzip it and move `Capture.app` into Applications. Xcode is not required to run the app.
 2. Open Capture and use its menu bar item. Follow the welcome screen to grant screen recording access. Grant microphone access only if you want to record it, and relaunch if macOS requests it.
 3. Use the screenshot shortcut, select a region and paste. Open the resulting thumbnail when you want to edit.
 
@@ -105,7 +115,7 @@ Both global shortcuts can be changed independently in Settings. To reuse a style
 Download the ZIP and its `.zip.sha256` file from the same release. In their directory, run:
 
 ```sh
-shasum -a 256 -c Capture-0.6.2-mac-arm64.zip.sha256
+shasum -a 256 -c Capture-0.7.1-mac-arm64.zip.sha256
 ```
 
 `OK` confirms the file matches the supplied checksum. Get both files from this repository's Release page.
