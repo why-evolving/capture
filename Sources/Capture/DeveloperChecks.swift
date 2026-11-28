@@ -41,7 +41,7 @@ enum DeveloperChecks {
             _ = try FloatingAlignmentChecks.run(directory: directory); app.stop(); return
         }
         if CommandLine.arguments.contains("--selection-only") {
-            _ = try await checkSelection(store: store, directory: directory)
+            _ = try await checkSelection(store: store, directory: directory, app:app, board:privateBoard)
             app.stop()
             return
         }
@@ -85,7 +85,7 @@ enum DeveloperChecks {
         try await snapshot(EditorView(document: document, store: store, app: app), name: "editor-dark.png", width: 1060, height: 720, appearance: .dark, directory: directory)
         let editingChecks = try await checkEditing(source: source, app: app, board: privateBoard, directory: directory)
         let presetChecks = try checkPresets(source: source, directory: directory)
-        let selectionChecks = try await checkSelection(store: store, directory: directory)
+        let selectionChecks = try await checkSelection(store: store, directory: directory, app:app, board:privateBoard)
         let interactionChecks = try await InteractionChecks.run(app: app, board: privateBoard, directory: directory)
         var frameStyle = document.style; frameStyle.windowFrame = true; frameStyle.windowTitle = "Notes — 今日计划"; frameStyle.windowAppearance = .light
         document.setStyle(frameStyle)
@@ -129,8 +129,10 @@ enum DeveloperChecks {
         if screenFailed { throw CheckFailure(realCapture["error"] as? String ?? "真实截图检查失败") }
         app.stop()
     }
-    private static func checkSelection(store: AppStore, directory: URL) async throws -> [String] {
-        let checks = try await SelectionChecks.run(store: store, directory: directory)
+    private static func checkSelection(store: AppStore, directory: URL, app:AppController, board:NSPasteboard) async throws -> [String] {
+        var checks = try await SelectionChecks.run(store: store, directory: directory)
+        try await SelectionChecks.delivery(app:app,board:board)
+        checks.append("selection-markup-retry-editable-private-copy")
         let report: [String: Any] = ["result": "passed", "checks": checks, "scope": "Local events and native menu on an app-owned nonactivating panel over a generated sample; no screen read or general clipboard write. Physical keyboard focus and capture confirmation require an unlocked desktop."]
         try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys]).write(to: directory.appendingPathComponent("selection-checks.json"), options: .atomic)
         return checks

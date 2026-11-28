@@ -161,3 +161,36 @@ private func rgb(_ image: CGImage, x: Int, y: Int) throws -> [Int] {
     #expect(maxX - minX > maxY - minY)
     #expect(maxY > minY)
 }
+
+@Test func croppedArrowDoesNotAcquireANewHeadAndProjectsRoundTrip() throws {
+    let image = try patternedImage(width: 240,height: 180)
+    let frame = try FrozenFrame(image:image,pointSize:CGSize(width:120,height:90))
+    let arrow = Annotation(kind:.arrow,start:UnitPoint(0.05,0.5),end:UnitPoint(0.96,0.5))
+    let region = CGRect(x:15,y:20,width:60,height:50)
+    let crop = try frame.cropped(to:region), edits = frame.edits(for:region,marks:[arrow])
+    let partial = try EditedImageRenderer.render(crop,edits:edits)
+    var full = ImageEdits();full.annotations=[arrow]
+    let expected = try EditedImageRenderer.render(image,edits:full).cropping(to:SelectionGeometry.pixelRectangle(for:region,backingScale:2))!
+    for y in 30...56 { #expect(try rgb(partial,x:116,y:y) == rgb(expected,x:116,y:y)) }
+    let project = CaptureProject(name:"Fixture",originalPNG:try StyleCompositor.encode(crop),style:CaptureStyle(),useStyle:false,edits:edits)
+    let restored = try CaptureProject.decode(project.encoded())
+    #expect(restored.version == 2 && restored.edits == edits && restored.edits.annotations[0].end.x>1)
+    #expect(try restored.image().width == 120)
+}
+
+@Test func movingCropKeepsMosaicGridAndSolidRedactionOnTop() throws {
+    let image = try patternedImage(width:240,height:180)
+    let frame = try FrozenFrame(image:image,pointSize:CGSize(width:120,height:90))
+    let cover=Annotation(kind:.redact,start:UnitPoint(0.5,0.32),end:UnitPoint(0.8,0.8))
+    let pixel=Annotation(kind:.pixelate,start:UnitPoint(0.1,0.1),end:UnitPoint(0.9,0.9))
+    func render(_ crop:CGRect)throws->CGImage {
+        try EditedImageRenderer.render(frame.cropped(to:crop),edits:frame.edits(for:crop,marks:[cover,pixel]))
+    }
+    let full=try render(CGRect(origin:.zero,size:frame.pointSize)), moved=try render(CGRect(x:10.5,y:11.5,width:98,height:64))
+    for y in 40...69 {
+        #expect(try rgb(full,x:68,y:y) == rgb(moved,x:47,y:y-23))
+        #expect(try rgb(full,x:68,y:40) == rgb(full,x:68,y:45))
+    }
+    #expect(try rgb(moved,x:122,y:64).allSatisfy{$0<20})
+    #expect(try rgb(image,x:143,y:87) != rgb(moved,x:122,y:64))
+}

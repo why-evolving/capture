@@ -148,7 +148,10 @@ private struct RecentCaptureRow: View {
     @ObservedObject var app: AppController
     var body: some View {
         HStack(spacing: 16) {
-            Image(nsImage: document.preview ?? document.originalImage()).resizable().scaledToFit()
+            Group {
+                if let image = document.preview { Image(nsImage: image).resizable().scaledToFit() }
+                else { ProgressView().controlSize(.small) }
+            }
                 .frame(width: 100, height: 68).background(CaptureTheme.canvas, in: RoundedRectangle(cornerRadius: 6))
                 .onDrag { document.itemProvider() }
             VStack(alignment: .leading, spacing: 6) {

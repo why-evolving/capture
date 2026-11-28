@@ -28,8 +28,8 @@ enum SelectionChecks {
         view.onFinish = { finished.append($0) }
         view.onWindow = { chosen.append($0.id) }
 
-        func event(_ type: NSEvent.EventType, _ point: CGPoint) -> NSEvent {
-            NSEvent.mouseEvent(with: type, location: view.convert(point, to: nil), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+        func event(_ type: NSEvent.EventType, _ point: CGPoint, flags:NSEvent.ModifierFlags = []) -> NSEvent {
+            NSEvent.mouseEvent(with: type, location: view.convert(point, to: nil), modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
                                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
         }
         func drag(_ start: CGPoint, _ end: CGPoint) {
@@ -237,7 +237,36 @@ enum SelectionChecks {
         try require(view.bounds.contains(view.toolbar.frame) && view.toolbar.bounds.contains(view.toolbar.inspectorScroll.frame) && view.toolbar.inspectorScroll.contentSize.height < inspector.bounds.height,
                     "低分辨率画面没有保持主操作可见并允许滚动参数")
         view.stopStylePreview()
-        return ["selection-release-waits-for-confirmation", "selection-move-keeps-size", "selection-resize-handles", "selection-keyboard-nudge", "selection-style-menu-and-plain-mode", "selection-style-does-not-replace-default", "selection-native-style-menu-opens-and-closes", "selection-return-confirms-once", "selection-redraw-retains-style", "selection-toolbar-fits-display-edge", "selection-toolbar-confirm-and-cancel", "selection-invalid-area-stays-open", "quick-selection-still-captures-on-release", "window-selection-waits-and-keeps-identity", "adjusted-window-becomes-region", "selection-space-reset-retains-style", "selection-appkit-hit-test-create", "selection-appkit-move-not-panel", "selection-full-edge-resize", "selection-keeps-frozen-frame", "selection-custom-native-button-opens", "selection-custom-all-controls-and-colors", "selection-custom-keeps-default-and-region", "selection-custom-invalid-color-blocks-confirmation", "selection-custom-escape-and-return-do-not-capture", "selection-custom-preview-latest-wins", "selection-custom-reset-and-enable-from-plain", "selection-custom-redraw-retains-and-edge-fits", "selection-custom-color-palette", "selection-custom-text-field-keyboard", "selection-light-interface-and-preview", "selection-custom-section-native-routing", "selection-custom-invalid-color-keeps-section", "selection-secondary-button-pixels"]
+        view.setFrameSize(root.bounds.size);view.resetSelection();view.allowsMarkup=true;view.adjustable=false
+        view.windowMode=false;view.configureStyles(presets:presets,appearance:initial,confirmTitle:"复制截图")
+        let n=finished.count
+        view.mouseDown(with:event(.leftMouseDown,.init(x:100,y:105)))
+        view.mouseUp(with:event(.leftMouseUp,.init(x:760,y:470),flags:.option))
+        try require(view.ready && finished.count==n,"Option 松手未停留")
+        let area=view.rectangle
+        click(view.toolbar.inkButtons[1]);routedDrag(.init(x:area.minX,y:225),.init(x:350,y:175))
+        click(view.toolbar.inkButtons[2]);routedDrag(.init(x:370,y:245),.init(x:530,y:310))
+        click(view.toolbar.inkButtons[3]);routedDrag(.init(x:240,y:325),.init(x:425,y:373))
+        let solid=NSMenuItem();solid.tag=11;view.inkCommand(solid)
+        routedDrag(.init(x:460,y:330),.init(x:560,y:369))
+        try require(view.ink.marks.map(\.kind)==[.arrow,.rectangle,.pixelate,.redact] && view.rectangle==area,"实际工具点击与从边缘绘制失效")
+        click(view.toolbar.inkButtons[0]);let marks=view.ink.marks
+        routedDrag(.init(x:630,y:390),.init(x:646,y:415))
+        try require(view.ink.marks==marks && view.rectangle.origin != area.origin,"移动选框移动了标记")
+        click(view.toolbar.undoInk)
+        try require(view.rectangle==area && view.ink.marks==marks,"选区撤销丢失标记")
+        routedDrag(.init(x:370,y:271),.init(x:370,y:271))
+        routedDrag(.init(x:370,y:271),.init(x:381,y:278))
+        try require(view.ink.marks[1] != marks[1] && view.rectangle==area,"无法移动已选择的对象")
+        key(51); try require(view.ink.marks.count==3,"无法删除已选对象")
+        click(view.toolbar.undoInk)
+        view.redrawSelection();key(53);try require(view.ready && view.ink.marks.count==4,"取消重选丢失标记")
+        await view.ink.mosaicTask?.value
+        try require(view.ink.mosaic != nil,"马赛克采样未就绪")
+        root.layoutSubtreeIfNeeded();window.displayIfNeeded()
+        try snapshot(root,to:directory.appendingPathComponent("selection-markup-native.png"))
+        click(view.toolbar.confirm);try require(finished.count==n+1 && finished.last! == area,"有标记时确认失效")
+        return ["selection-markup-option-tools","selection-markup-edit-undo","selection-markup-confirm", "selection-release-waits-for-confirmation", "selection-move-keeps-size", "selection-resize-handles", "selection-keyboard-nudge", "selection-style-menu-and-plain-mode", "selection-style-does-not-replace-default", "selection-native-style-menu-opens-and-closes", "selection-return-confirms-once", "selection-redraw-retains-style", "selection-toolbar-fits-display-edge", "selection-toolbar-confirm-and-cancel", "selection-invalid-area-stays-open", "quick-selection-still-captures-on-release", "window-selection-waits-and-keeps-identity", "adjusted-window-becomes-region", "selection-space-reset-retains-style", "selection-appkit-hit-test-create", "selection-appkit-move-not-panel", "selection-full-edge-resize", "selection-keeps-frozen-frame", "selection-custom-native-button-opens", "selection-custom-all-controls-and-colors", "selection-custom-keeps-default-and-region", "selection-custom-invalid-color-blocks-confirmation", "selection-custom-escape-and-return-do-not-capture", "selection-custom-preview-latest-wins", "selection-custom-reset-and-enable-from-plain", "selection-custom-redraw-retains-and-edge-fits", "selection-custom-color-palette", "selection-custom-text-field-keyboard", "selection-light-interface-and-preview", "selection-custom-section-native-routing", "selection-custom-invalid-color-keeps-section", "selection-secondary-button-pixels"]
     }
     private static func require(_ value: Bool, _ message: String) throws { if !value { throw DeveloperChecks.CheckFailure(message) } }
     private static func snapshot(_ view: NSView, to url: URL) throws {
@@ -245,5 +274,42 @@ enum SelectionChecks {
         view.cacheDisplay(in: view.bounds, to: bitmap)
         guard let pixels = bitmap.cgImage else { throw DeveloperChecks.CheckFailure("选区界面预览为空") }
         try StyleCompositor.encode(pixels).write(to: url, options: .atomic)
+    }
+}
+
+extension SelectionChecks {
+    static func delivery(app:AppController,board:NSPasteboard) async throws {
+        let controller=SelectionController()
+        defer { controller.cancel() }
+        var frames:[CGDirectDisplayID:FrozenFrame]=[:]
+        for screen in NSScreen.screens {
+            let id=(screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as! NSNumber).uint32Value
+            let size=screen.frame.size
+            frames[id]=try FrozenFrame(image:SampleImage.make(width:Int(size.width),height:Int(size.height)),pointSize:size)
+        }
+        let appearance=SelectionAppearance(style:CaptureStyle(),enabled:false,name:"原图")
+        var attempts=0,completed=0
+        controller.begin(adjustable:true,appearance:appearance,frames:frames,markup:true,submitMarked:{ result in
+            attempts+=1
+            if attempts==1 { throw CaptureFailure.clipboard }
+            try await app.acceptMarked(result)
+        }) { _ in completed+=1 }
+        guard let view=NSApp.windows.compactMap({$0.contentView as? SelectionView}).first(where:{$0.window?.isVisible==true}) else { throw DeveloperChecks.CheckFailure("测试选区未显示") }
+        let crop=CGRect(x:70,y:90,width:300,height:220)
+        view.restoreRecordingSelection(crop,windowID:nil)
+        let w=view.bounds.width,h=view.bounds.height
+        let annotation=Annotation(kind:.redact,start:UnitPoint(100/w,120/h),end:UnitPoint(200/w,200/h))
+        view.ink.marks=[annotation];let originalChange=board.changeCount
+        view.confirmSelection()
+        for _ in 0..<100 where view.outputError==nil { try await Task.sleep(for:.milliseconds(10)) }
+        try require(view.outputError != nil && view.ready && view.ink.marks==[annotation] && board.changeCount==originalChange && completed==0,"失败没有保留原选区或改写剪贴板")
+        view.confirmSelection()
+        for _ in 0..<150 where completed==0 { try await Task.sleep(for:.milliseconds(20)) }
+        guard completed==1,attempts==2,let document=app.lastDocument,let data=board.data(forType:.png) else { throw DeveloperChecks.CheckFailure("重试没有提交标注截图") }
+        let snapshot=try await document.projectSnapshot()
+        try require(snapshot.version==2 && snapshot.edits.annotations.map(\.id)==[annotation.id] && document.original.width==300 && board.data(forType:.tiff) != nil,"剪贴板格式、源尺寸或项目标记丢失")
+        let rendered=try await document.rendered(), png=try StyleCompositor.decode(data)
+        try require(try StyleCompositor.encode(rendered)==StyleCompositor.encode(png),"私有剪贴板与编辑器输出不一致")
+        try require(try StyleCompositor.encode(rendered) != StyleCompositor.encode(document.original),"遮挡未写入复制结果")
     }
 }

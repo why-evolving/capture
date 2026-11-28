@@ -186,7 +186,7 @@ final class SelectionStyleInspector: NSView, NSTextFieldDelegate {
     func showPreview(_ image: CGImage) {
         preview.image = NSImage(cgImage: image, size: CGSize(width: image.width, height: image.height)); previewStatus.stringValue = ""
     }
-    func showPreviewStatus(_ text: String) { previewStatus.stringValue = text }
+    func showPreviewStatus(_ text: String) { preview.image = nil; previewStatus.stringValue = text }
     @objc private func changeSection() {
         guard commitColors() else { sections.selectedSegment = visibleSection; NSSound.beep(); return }
         visibleSection = sections.selectedSegment

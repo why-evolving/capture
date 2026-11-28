@@ -50,6 +50,7 @@ public struct Annotation: Codable, Equatable, Identifiable, Sendable {
     public var color: RGBColor
     public var lineWidth: Double
     public var text: String
+    public var selectionGrid: SelectionGrid?
     public var points: [UnitPoint]? = nil
     public var textQuarterTurns = 0
     public var textFlipHorizontal = false
@@ -63,7 +64,7 @@ public struct Annotation: Codable, Equatable, Identifiable, Sendable {
     }
     public mutating func move(dx: Double, dy: Double) {
         let b = bounds
-        let x = min(1-b.x-b.width, max(-b.x, dx)), y = min(1-b.y-b.height, max(-b.y, dy))
+        let x = min(max(0,1-b.x-b.width), max(min(0,-b.x), dx)), y = min(max(0,1-b.y-b.height), max(min(0,-b.y), dy))
         start.x += x; start.y += y; end.x += x; end.y += y
         points = points?.map { UnitPoint($0.x+x, $0.y+y) }
     }
@@ -79,7 +80,9 @@ public struct ImageEdits: Codable, Equatable, Sendable {
     public var isEmpty: Bool { self == ImageEdits() }
     public var isValid: Bool {
         crop.isValid && (0...3).contains(quarterTurns) && annotations.count <= 500 && annotations.allSatisfy { item in
-            [item.start.x, item.start.y, item.end.x, item.end.y].allSatisfy { $0.isFinite && (0...1).contains($0) } &&
+            let range: ClosedRange<Double> = item.selectionGrid == nil ? 0...1 : -20000...20001
+            return (item.selectionGrid == nil || (item.selectionGrid!.valid && [.arrow,.rectangle,.pixelate,.redact].contains(item.kind))) &&
+            [item.start.x, item.start.y, item.end.x, item.end.y].allSatisfy { $0.isFinite && range.contains($0) } &&
             (item.points?.count ?? 0) <= 4096 && (item.kind != .pen || (item.points?.count ?? 0) >= 2) &&
             (item.points ?? []).allSatisfy { $0.x.isFinite && $0.y.isFinite && (0...1).contains($0.x) && (0...1).contains($0.y) } &&
             item.color.isValid && item.lineWidth.isFinite && (1...40).contains(item.lineWidth) && item.text.count <= 2000 && (0...3).contains(item.textQuarterTurns)
@@ -131,7 +134,21 @@ public enum EditedImageRenderer {
         if !edits.annotations.isEmpty {
             let context = try makeContext(width: source.width, height: source.height)
             context.draw(source, in: CGRect(x: 0, y: 0, width: source.width, height: source.height))
-            for annotation in edits.annotations { try Task.checkCancellation(); draw(annotation, in: context, size: CGSize(width: source.width, height: source.height), source: annotation.kind == .pixelate ? (context.makeImage() ?? source) : source) }
+            var mosaic: (SelectionGrid, CGImage)?
+            for annotation in edits.annotations {
+                try Task.checkCancellation()
+                if let grid = annotation.selectionGrid, annotation.kind == .pixelate {
+                    if mosaic?.0 != grid { mosaic = (grid, try grid.miniature(source)) }
+                    let box = annotation.bounds.pixels(in: CGSize(width: source.width, height: source.height)).integral
+                    context.saveGState(); context.clip(to: CGRect(x: box.minX, y: CGFloat(source.height)-box.maxY, width: box.width, height: box.height))
+                    context.interpolationQuality = .none
+                    let tile = mosaic!.1
+                    context.draw(tile, in: CGRect(x: -grid.x, y: source.height + grid.y - tile.height*SelectionGrid.step, width: tile.width*SelectionGrid.step, height: tile.height*SelectionGrid.step))
+                    context.restoreGState()
+                } else {
+                    draw(annotation, in: context, size: CGSize(width: source.width, height: source.height), source: annotation.kind == .pixelate ? (context.makeImage() ?? source) : source)
+                }
+            }
             guard let image = context.makeImage() else { throw CaptureFailure.encoding }
             annotated = image
         }

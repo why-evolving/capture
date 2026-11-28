@@ -100,7 +100,7 @@ struct SelectionModePicker: View {
             if !compact {
             Text((store.preferences.captureOptions ?? CaptureOptions()).allowsSelectionAdjustment
                  ? "先定格画面，拖动选区或边角调整，回车确认。"
-                 : "画面定格后，框选松手即复制。")
+                 : "松手即复制；按住 ⌥ 再松手，可标记这一次截图。")
                 .font(.system(size: 11)).foregroundStyle(.secondary)
             }
         }

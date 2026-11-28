@@ -221,7 +221,11 @@ final class AppController: NSObject, ObservableObject, NSWindowDelegate {
                 let appearance = SelectionAppearance(style: style, enabled: automatic, name: store.defaultName)
                 selection.begin(windows: windows, windowMode: mode == .window,
                                 adjustable: options.allowsSelectionAdjustment, presets: store.presets, appearance: appearance,
-                                confirmTitle: mode == .scrolling ? "开始长截图" : "复制截图", frames: frozen.frames) { [weak self] result in
+                                confirmTitle: mode == .scrolling ? "开始长截图" : "复制截图", frames: frozen.frames, markup: mode != .scrolling,
+                                submitMarked: { [weak self] result in
+                    guard let self,self.captureSession == session else { throw CancellationError() }
+                    try await self.acceptMarked(result)
+                }) { [weak self] result in
                     guard let self, self.captureSession == session else { return }
                     guard let result else { self.finishCaptureUI(session); return }
                     self.captureSelected(result, mode: mode, style: style, automatic: automatic, options: options, session: session)
@@ -303,28 +307,42 @@ final class AppController: NSObject, ObservableObject, NSWindowDelegate {
         if !stopping { hiddenCaptureWindows.forEach { $0.orderFront(nil) } }
         hiddenCaptureWindows.removeAll()
     }
-    private func makeDocument(_ image: CGImage, style: CaptureStyle, enabled: Bool, sample: Bool = false) -> CaptureDocument {
-        let document = CaptureDocument(image: image, style: style, useStyle: enabled, isSample: sample)
+    private func makeDocument(_ image: CGImage, style: CaptureStyle, enabled: Bool, sample: Bool = false, edits: ImageEdits = ImageEdits()) -> CaptureDocument {
+        let document = CaptureDocument(image: image, style: style, useStyle: enabled, isSample: sample, edits: edits)
         document.onStyleChange = { [weak store] style in store?.useStyle(style) }
         return document
+    }
+    func acceptMarked(_ result: ScreenSelection) async throws {
+        guard let frame = result.frozenFrame, let appearance = result.appearance else { throw CaptureFailure.invalidImage }
+        let rect = result.rectangle
+        let image = try await Task.detached(priority: .userInitiated) { try frame.cropped(to: rect) }.value
+        try Task.checkCancellation()
+        let document = makeDocument(image, style: appearance.style, enabled: appearance.enabled,
+                                    edits: frame.edits(for: rect, marks: result.marks))
+        try await writeCopy(document, raw: false)
+        previousSelection = result.withoutFrame; canRepeatCapture = true; remember(document)
+        if store.preferences.showThumbnail { thumbnail.show(document: document, screen: result.screen, app: self) }
+    }
+    private func writeCopy(_ document:CaptureDocument,raw:Bool) async throws {
+        let copiedStyle = document.style
+        let copiedWithStyle = document.useStyle
+        let image = try await document.rendered(originalOnly: raw)
+        try Task.checkCancellation()
+        let payload=try await Task.detached(priority:.userInitiated){try ClipboardService.encode(image)}.value
+        try Task.checkCancellation();try ClipboardService.write(payload, to: clipboard)
+        document.copiedImage = NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
+        let styleName = store.presets.first(where: { $0.style == copiedStyle })?.name ?? "自定义"
+        document.copyLabel = raw ? "已复制 · 原始截图" : (copiedWithStyle ? "已复制 · \(styleName)" : "已复制 · 截图")
+        document.copiedDimensions = "\(image.width) × \(image.height)"
+        document.message = raw ? "原始截图已复制" : "当前图片已复制"
+        trimRecent()
     }
     func copy(_ document: CaptureDocument, originalOnly: Bool = false, on screen: NSScreen? = nil, showThumbnail: Bool = false) async {
         guard !copying else { return }
         copying = true
         defer { copying = false }
         do {
-            let raw = originalOnly
-            let copiedStyle = document.style
-            let copiedWithStyle = document.useStyle
-            let image = try await document.rendered(originalOnly: originalOnly)
-            try Task.checkCancellation()
-            try ClipboardService.write(image, to: clipboard)
-            document.copiedImage = NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
-            let styleName = store.presets.first(where: { $0.style == copiedStyle })?.name ?? "自定义"
-            document.copyLabel = raw ? "已复制 · 原始截图" : (copiedWithStyle ? "已复制 · \(styleName)" : "已复制 · 截图")
-            document.copiedDimensions = "\(image.width) × \(image.height)"
-            document.message = raw ? "原始截图已复制" : "当前图片已复制"
-            trimRecent()
+            try await writeCopy(document,raw:originalOnly)
         } catch is CancellationError { return }
         catch {
             document.message = "复制失败：" + error.localizedDescription

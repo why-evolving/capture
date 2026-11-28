@@ -18,12 +18,13 @@ public struct CaptureProject: Codable, Equatable, Sendable {
     public var scale: Double
     public var quality: Double
     public init(id: UUID = UUID(), createdAt: Date = Date(), modifiedAt: Date = Date(), name: String, favorite: Bool = false, originalPNG: Data, style: CaptureStyle, useStyle: Bool, edits: ImageEdits = ImageEdits(), format: ImageFormat = .png, scale: Double = 1, quality: Double = 0.9) {
+        if edits.annotations.contains(where: { $0.selectionGrid != nil }) { version = 2 }
         self.id = id; self.createdAt = createdAt; self.modifiedAt = modifiedAt; self.name = name; self.favorite = favorite
         self.originalPNG = originalPNG; self.style = style; self.useStyle = useStyle; self.edits = edits
         self.format = format; self.scale = scale; self.quality = quality
     }
     public var isValid: Bool {
-        version == 1 && !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && name.count <= 200 &&
+        (version == 2 || (version == 1 && !edits.annotations.contains { $0.selectionGrid != nil })) && !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && name.count <= 200 &&
         createdAt.timeIntervalSince1970.isFinite && modifiedAt.timeIntervalSince1970.isFinite &&
         style.isValid && edits.isValid && [0.5, 1, 2, 3].contains(scale) && quality.isFinite && (0.1...1).contains(quality) &&
         originalPNG.count <= Self.maximumBytes && originalPNG.starts(with: [137,80,78,71,13,10,26,10])
