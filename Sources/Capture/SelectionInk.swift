@@ -25,6 +25,7 @@ final class SelectionInk {
     case draw(CGPoint, Annotation)
     case object(CGPoint, Int, Annotation, Int?)
   }
+  var draggedFromStart = false
   var stroke: Stroke?
   deinit { mosaicTask?.cancel() }
 }
@@ -49,13 +50,14 @@ extension SelectionView {
       let a = point(m.start)
       let b = point(m.end)
       let r = m.bounds.pixels(in: bounds.size)
+      let tolerance = max(4, m.lineWidth / (2 * imageScale) + 2)
       if m.kind == .arrow {
         let dx = b.x - a.x
         let dy = b.y - a.y
         let t = max(0, min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / max(1, dx * dx + dy * dy)))
-        if hypot(a.x + t * dx - p.x, a.y + t * dy - p.y) < 7 { return i }
-      } else if r.insetBy(dx: -4, dy: -4).contains(p)
-        && (m.kind != .rectangle || !r.insetBy(dx: 4, dy: 4).contains(p))
+        if hypot(a.x + t * dx - p.x, a.y + t * dy - p.y) < max(7, tolerance) { return i }
+      } else if r.insetBy(dx: -tolerance, dy: -tolerance).contains(p)
+        && (m.kind != .rectangle || !r.insetBy(dx: tolerance, dy: tolerance).contains(p))
       {
         return i
       }
@@ -66,10 +68,7 @@ extension SelectionView {
     let inside = rectangle.insetBy(dx: -0.01, dy: -0.01).contains(p)
     guard inkEnabled, ready, inside else { return false }
     if ink.tool != .move {
-      guard ink.marks.count < 500 else {
-        NSSound.beep()
-        return true
-      }
+      ink.draggedFromStart = false
       let k: AnnotationKind =
         ink.tool == .mask ? ink.mask : (ink.tool == .box ? .rectangle : .arrow)
       ink.stroke = .draw(
@@ -99,6 +98,7 @@ extension SelectionView {
     var end = clamp(p)
     switch stroke {
     case .draw(let a, var m):
+      if hypot(p.x-a.x,p.y-a.y) >= 3 { ink.draggedFromStart = true }
       if shift && m.kind == .rectangle {
         let dx = end.x - a.x
         let dy = end.y - a.y
@@ -135,10 +135,12 @@ extension SelectionView {
   func endInk() {
     if case .draw(let a, let m) = ink.stroke {
       let b = point(m.end)
-      if m.kind == .arrow
+      if !ink.draggedFromStart, ink.tool != .mask, let i = hitMark(a), [.arrow,.rectangle].contains(ink.marks[i].kind) {
+        ink.tool = .move; ink.selected = i
+      } else if m.kind == .arrow
         ? hypot(a.x - b.x, a.y - b.y) >= 3 : min(abs(a.x - b.x), abs(a.y - b.y)) >= 1
       {
-        ink.marks.append(m)
+        if ink.marks.count < 500 { ink.marks.append(m) } else { NSSound.beep() }
       }
     }
     ink.stroke = nil
@@ -238,9 +240,10 @@ extension SelectionView {
   @objc func inkTool(_ sender: NSButton) {
     let next = SelectionInk.Tool(rawValue: sender.tag)!
     if next == ink.tool && next != .move {
-      inkMenu(sender)
+      if next == .mask { inkMenu(sender) } else { toggleInkPanel() }
       return
     }
+    closeInkPanel()
     if styleInspectorOpen { toolbar.inspector.onClose?() }
     ink.selected = nil
     ink.tool = next
@@ -257,7 +260,7 @@ extension SelectionView {
     b.image = NSImage(systemSymbolName: ink.mask.symbol, accessibilityDescription: nil)
     b.toolTip = ink.mask == .redact ? "实心遮挡" : "马赛克"
     b.setAccessibilityLabel(b.toolTip!)
-    toolbar.attributes.isHidden = ink.tool == .move
+    toolbar.attributes.isHidden = ink.tool != .mask
     toolbar.undoInk.isEnabled = !ink.past.isEmpty
     toolbar.needsLayout = true
   }
@@ -280,24 +283,13 @@ extension SelectionView {
     } else if ink.tool == .mask {
       item("像素马赛克", 10, checked: ink.mask == .pixelate)
       item("实心遮挡", 11, checked: ink.mask == .redact)
-    } else {
-      for (i, c) in ["朱红", "蓝色", "墨色"].enumerated() {
-        item(c, i, checked: ink.color == RGBColor(hex: Self.inkColors[i]))
-      }
-      menu.addItem(.separator())
-      for (i, w) in [2.0, 3, 5].enumerated() {
-        item(["细线", "中线", "粗线"][i], i + 3, checked: ink.weight == w)
-      }
     }
     menu.popUp(
       positioning: nil, at: CGPoint(x: 0, y: sender.isFlipped ? sender.bounds.maxY + 3 : -3),
       in: sender)
   }
-  private static let inkColors = ["CE4138", "365BDD", "233239"]
   @objc func inkCommand(_ sender: NSMenuItem) {
     switch sender.tag {
-    case 0...2: ink.color = RGBColor(hex: Self.inkColors[sender.tag])
-    case 3...5: ink.weight = [2, 3, 5][sender.tag - 3]
     case 10, 11:
       ink.mask = sender.tag == 10 ? .pixelate : .redact
       if ink.mask == .pixelate { prepareMosaic() }

@@ -137,7 +137,7 @@ struct CaptureSlider: NSViewRepresentable {
     }
 }
 
-final class CaptureNativeSlider: NSSlider {
+class CaptureNativeSlider: NSSlider {
     override var allowsVibrancy: Bool { false }
     var onEditingChanged: ((Bool) -> Void)?
     convenience init(settingValue: Double, minValue: Double, maxValue: Double, target: AnyObject?, action: Selector?) {

@@ -163,6 +163,15 @@ final class SelectionView: NSView, NSMenuDelegate {
     var outputError: String?
     var allowsMarkup = false
     let ink = SelectionInk()
+    var groupingInk = false
+    lazy var inkPanel: InkAppearancePanel = {
+        let p = InkAppearancePanel()
+        p.chip.target = self; p.chip.action = #selector(toggleInkPanel)
+        p.onChange = { [weak self] target, change in self?.setInkAppearance(target, change) }
+        p.onClose = { [weak self] in self?.closeInkPanel(focus: true) }
+        p.slider.onEditingChanged = { [weak self] active in self?.groupInk(active) }
+        addSubview(p.chip); addSubview(p); return p
+    }()
     private var frozenImage: NSImage?
     var scale = 1.0
     var windows: [CaptureWindow] = []
@@ -277,6 +286,7 @@ final class SelectionView: NSView, NSMenuDelegate {
         if styleInspectorOpen { closeStyleInspector() } else { openStyleInspector() }
     }
     private func openStyleInspector() {
+        closeInkPanel()
         guard ready else { return }
         styleInspectorOpen = true
         toolbar.inspector.apply(outputAppearance ?? SelectionAppearance(style: CaptureStyle(), enabled: false, name: "自定义"))
@@ -315,7 +325,7 @@ final class SelectionView: NSView, NSMenuDelegate {
             }
         }
     }
-    func menuWillOpen(_ menu: NSMenu) { onMenuTracking?(true) }
+    func menuWillOpen(_ menu: NSMenu) { closeInkPanel(); onMenuTracking?(true) }
     func menuDidClose(_ menu: NSMenu) {
         onMenuTracking?(false)
         // Choosing a native popup item may otherwise leave the popup as the key
@@ -323,12 +333,13 @@ final class SelectionView: NSView, NSMenuDelegate {
         if styleInspectorOpen, let editor = window?.firstResponder as? NSTextView, editor.isFieldEditor { return }
         window?.makeFirstResponder(self)
     }
-    private var inkState: SelectionInk.Snapshot { .init(rectangle:rectangle,marks:ink.marks,windowID:selectedWindow?.id,windowMode:windowMode) }
+    var inkState: SelectionInk.Snapshot { .init(rectangle:rectangle,marks:ink.marks,windowID:selectedWindow?.id,windowMode:windowMode) }
     private func applyInkState(_ s:SelectionInk.Snapshot) {
         rectangle=s.rectangle;ready = !rectangle.isEmpty;windowMode=s.windowMode;selectedWindow=s.windowID.flatMap { id in windows.first { $0.id==id } }
-        ink.marks=s.marks;ink.selected=nil;ink.stroke=nil;gesture=nil;refresh()
+        let id = ink.selected.map { ink.marks[$0].id }
+        ink.marks=s.marks;ink.selected=id.flatMap { id in ink.marks.firstIndex { $0.id == id } };ink.stroke=nil;gesture=nil;refresh()
     }
-    private func recordInkStep() {
+    func recordInkStep() {
         defer { ink.before=nil }
         guard let before=ink.before,before != inkState else { return }
         ink.past.append(before);if ink.past.count>80 { ink.past.removeFirst() };ink.future=[]
@@ -355,6 +366,10 @@ final class SelectionView: NSView, NSMenuDelegate {
     @objc func cancelSelection() { onFinish?(nil) }
     @objc func confirmSelection() {
         guard ready, gesture == nil, ink.stroke == nil else { return }
+        if inkEnabled && !inkPanel.isHidden {
+            guard inkPanel.commitInput() else { return }
+            closeInkPanel()
+        }
         guard !styleInspectorOpen || toolbar.inspector.commitColors(notify: true) else { NSSound.beep(); return }
         if let selectedWindow { onWindow?(selectedWindow) }
         else if rectangle.width >= 3 && rectangle.height >= 3 { onFinish?(rectangle) }
@@ -392,6 +407,7 @@ final class SelectionView: NSView, NSMenuDelegate {
         return nil
     }
     override func mouseDown(with event: NSEvent) {
+        if inkEnabled && !inkPanel.isHidden { closeInkPanel(); return }
         if styleInspectorOpen {
             closeStyleInspector()
             guard !styleInspectorOpen else { return }
@@ -400,7 +416,7 @@ final class SelectionView: NSView, NSMenuDelegate {
         let point = convert(event.locationInWindow, from: nil)
         if inkEnabled {
             ink.before = ink.pendingReselect ?? (ready ? inkState : nil)
-            if beginInk(point,cropHandle:handle(at:point) != nil) { return }
+            if beginInk(point,cropHandle:handle(at:point) != nil) { hideInkControls(); return }
             if ready && ink.tool != .move { return }
             if ready && !rectangle.contains(point) && handle(at:point)==nil { return }
         }
@@ -408,7 +424,7 @@ final class SelectionView: NSView, NSMenuDelegate {
         else if ready, rectangle.contains(point) { gesture = .move(rectangle, point) }
         else if windowMode { updateHoverAt(point); return }
         else { selectedWindow = nil; ready = false; rectangle = .zero; gesture = .create(point) }
-        toolbar.isHidden = true; needsDisplay = true; publishGeometry(dragging: true)
+        hideInkControls(); toolbar.isHidden = true; needsDisplay = true; publishGeometry(dragging: true)
     }
     override func mouseDragged(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
@@ -450,6 +466,8 @@ final class SelectionView: NSView, NSMenuDelegate {
     }
     private func convertWindowToArea() { if selectedWindow != nil { selectedWindow = nil; windowMode = false } }
     override func performKeyEquivalent(with event:NSEvent)->Bool {
+        if inkEnabled, let editor = inkPanel.hex.currentEditor(), window?.firstResponder === editor { return super.performKeyEquivalent(with:event) }
+        if inkEnabled, window?.firstResponder === inkPanel.chip, !inkPanel.chip.isHidden, [36,76].contains(event.keyCode) { toggleInkPanel(); return true }
         if inkEnabled && ready && !styleInspectorOpen && event.keyCode==6 && event.modifierFlags.contains(.command) {
             travelInk(redo:event.modifierFlags.contains(.shift));return true
         }
@@ -457,12 +475,19 @@ final class SelectionView: NSView, NSMenuDelegate {
     }
     override func rightMouseDown(with event: NSEvent) { cancelOperation(nil) }
     override func cancelOperation(_ sender: Any?) {
-        if styleInspectorOpen { closeStyleInspector(discardInvalidInput: true) }
+        if inkEnabled && !inkPanel.isHidden { closeInkPanel(focus:true) }
+        else if styleInspectorOpen { closeStyleInspector(discardInvalidInput: true) }
         else if inkEnabled, let s=ink.pendingReselect {ink.pendingReselect=nil;ink.before=nil;applyInkState(s)}
         else if inkEnabled,(ink.stroke != nil || gesture != nil),let s=ink.before { ink.before=nil;applyInkState(s) }
-        else if inkEnabled,ink.selected != nil { ink.selected=nil;needsDisplay=true } else { cancelSelection() }
+        else if inkEnabled,ink.selected != nil { ink.selected=nil;refresh() } else { cancelSelection() }
     }
     override func keyDown(with event: NSEvent) {
+        if inkEnabled && !inkPanel.isHidden {
+            if event.keyCode == 53 { closeInkPanel(focus:true) }
+            else if event.keyCode == 6 && event.modifierFlags.contains(.command) { travelInk(redo:event.modifierFlags.contains(.shift)) }
+            else if ![36,76].contains(event.keyCode) { super.keyDown(with:event) }
+            return
+        }
         if styleInspectorOpen {
             if event.keyCode == 53 { closeStyleInspector(discardInvalidInput: true) }
             else if event.keyCode == 36 || event.keyCode == 76 { closeStyleInspector() }
@@ -488,13 +513,13 @@ final class SelectionView: NSView, NSMenuDelegate {
     func refresh() {
         needsDisplay = true; window?.invalidateCursorRects(for: self)
         toolbar.isHidden = !ready || externalRecordingControls
-        window?.defaultButtonCell = ready && !styleInspectorOpen && !externalRecordingControls ? toolbar.confirm.cell as? NSButtonCell : nil
+        window?.defaultButtonCell = ready && !styleInspectorOpen && !externalRecordingControls && (!inkEnabled || inkPanel.isHidden) ? toolbar.confirm.cell as? NSButtonCell : nil
         toolbar.inspector.isHidden = !styleInspectorOpen
         toolbar.customize.title = ""
         toolbar.customize.toolTip = styleInspectorOpen ? "完成样式调整" : "自定义本次样式"
         toolbar.customize.state = styleInspectorOpen ? .on : .off
         publishGeometry()
-        guard ready else { return }
+        guard ready else { hideInkControls();return }
         let size = SelectionGeometry.pixelSize(for: selectedWindow?.frame ?? rectangle, backingScale: scale)
         toolbar.info.stringValue = "\(Int(size.width)) × \(Int(size.height)) px"
         if let appearance = outputAppearance {
@@ -506,8 +531,9 @@ final class SelectionView: NSView, NSMenuDelegate {
         toolbar.markupMode = inkEnabled
         if inkEnabled { updateInkControls();toolbar.styles.title="样式"; toolbar.confirm.title="复制 ↵" }
         let height:CGFloat = inkEnabled ? 44 : SelectionToolbar.compactHeight
-        toolbar.frame = SelectionGeometry.toolbarFrame(for: rectangle, size: CGSize(width: inkEnabled && !styleInspectorOpen ? (ink.tool == .move ? 344 : 377) : 420, height: height + (styleInspectorOpen ? SelectionStyleInspector.height+12 : 0)), in: bounds)
+        toolbar.frame = SelectionGeometry.toolbarFrame(for: rectangle, size: CGSize(width: inkEnabled && !styleInspectorOpen ? (ink.tool == .mask ? 377 : 344) : 420, height: height + (styleInspectorOpen ? SelectionStyleInspector.height+12 : 0)), in: bounds)
         toolbar.needsLayout = true
+        if allowsMarkup { layoutInkControls() }
         requestStylePreview()
     }
     override func draw(_ dirtyRect: NSRect) {
@@ -546,6 +572,8 @@ final class SelectionView: NSView, NSMenuDelegate {
             NSColor(white:0.13,alpha:0.93).setFill();NSBezierPath(roundedRect:box,xRadius:4,yRadius:4).fill()
             (text as NSString).draw(at:CGPoint(x:box.minX+6,y:box.minY+2),withAttributes:[.font:f,.foregroundColor:NSColor.white])
         }
+        // The property editor owns keyboard focus; don't show a conflicting Return/Esc hint behind it.
+        if inkEnabled && !inkPanel.isHidden { return }
         let hint: String
         if recordingSelection { hint = ready ? "框内拖动移动 · 边角缩放 · ↩ 开始" : (adjustable ? "框选后调整 · 回车开始 · Esc 取消" : "拖动框选 · 松手后录制 · Esc 取消") }
         else if ready && styleInspectorOpen { hint = "样式调整中  ·  ↩ 收起  ·  Esc 收起" }

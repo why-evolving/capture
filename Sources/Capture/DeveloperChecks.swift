@@ -131,7 +131,7 @@ enum DeveloperChecks {
     }
     private static func checkSelection(store: AppStore, directory: URL, app:AppController, board:NSPasteboard) async throws -> [String] {
         var checks = try await SelectionChecks.run(store: store, directory: directory)
-        try await SelectionChecks.delivery(app:app,board:board)
+        try await SelectionChecks.delivery(app:app,board:board,directory:directory)
         checks.append("selection-markup-retry-editable-private-copy")
         let report: [String: Any] = ["result": "passed", "checks": checks, "scope": "Local events and native menu on an app-owned nonactivating panel over a generated sample; no screen read or general clipboard write. Physical keyboard focus and capture confirmation require an unlocked desktop."]
         try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys]).write(to: directory.appendingPathComponent("selection-checks.json"), options: .atomic)

@@ -265,8 +265,63 @@ enum SelectionChecks {
         try require(view.ink.mosaic != nil,"马赛克采样未就绪")
         root.layoutSubtreeIfNeeded();window.displayIfNeeded()
         try snapshot(root,to:directory.appendingPathComponent("selection-markup-native.png"))
+        let panel = view.inkPanel, original = view.ink.marks
+        click(view.toolbar.inkButtons[1])
+        routedDrag(.init(x:225,y:200),.init(x:225,y:200))
+        try require(view.inkAppearanceValue?.target == .object(original[0].id) && view.ink.marks==original, "绘图时轻点箭身应选中，而不是新画一笔")
+        click(panel.chip); click(panel.colors[1]); click(panel.widths[2])
+        let blue = RGBColor(hex:"365BDD"), green = RGBColor(hex:"287557")
+        try require(!panel.isHidden && view.ink.marks[0].color==blue && view.ink.marks[0].lineWidth==10 && view.ink.marks.dropFirst()==original.dropFirst() && view.ink.weight==3 && view.ink.color==original[0].color,"调箭头串改了已有标记或下一笔")
+        let beforeSlide = view.ink.past.count
+        click(panel.widths[2]); try require(view.ink.past.count==beforeSlide,"重复设置线宽产生撤销步")
+        func sliderPoint(_ fraction:CGFloat)->CGPoint { panel.slider.convert(.init(x:panel.slider.bounds.width*fraction,y:panel.slider.bounds.midY),to:view) }
+        for (type,x) in [(NSEvent.EventType.leftMouseDown,0.40),(.leftMouseDragged,0.63),(.leftMouseDragged,0.86),(.leftMouseUp,0.86)] {
+            NSApp.postEvent(event(type,sliderPoint(x)),atStart:false)
+        }
+        try await Task.sleep(for:.milliseconds(120))
+        try require(view.ink.past.count==beforeSlide+1 && view.ink.marks[0].lineWidth != 10,"拖动线宽应改变箭头，且只增加一步撤销")
+        view.travelInk(redo:false)
+        try require(view.ink.marks[0].lineWidth==10 && view.inkAppearanceValue?.target == .object(original[0].id),"撤销线宽丢失原对象")
+        window.makeFirstResponder(panel.hex)
+        guard let edit = panel.hex.currentEditor() else { throw DeveloperChecks.CheckFailure("无法输入自定义颜色") }
+        edit.string="zzzzzz"; window.sendEvent(fieldReturn)
+        try require(!panel.isHidden && view.ink.marks[0].color==blue && finished.count==n,"无效 HEX 修改或提前复制")
+        click(view.toolbar.confirm);try require(!panel.isHidden && finished.count==n,"无效颜色不应随复制静默丢弃")
+        edit.string="987654"; window.sendEvent(fieldReturn)
+        try require(view.ink.marks[0].color.hex=="987654" && view.ink.marks[0].lineWidth==10 && finished.count==n,"有效 HEX 未只改色")
+        window.sendEvent(fieldEscape)
+        try require(panel.isHidden && window.firstResponder === panel.chip && view.ink.selected == 0 && finished.count==n,"Esc 没有返回属性按钮")
+        if !window.performKeyEquivalent(with:fieldReturn) {window.sendEvent(fieldReturn)}
+        try require(!panel.isHidden && finished.count==n,"返回属性按钮后 Return 提前复制")
+        view.travelInk(redo:false)
+        window.makeFirstResponder(panel.slider)
+        let plus=NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:[],timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:window.windowNumber,context:nil,characters:"\u{f703}",charactersIgnoringModifiers:"\u{f703}",isARepeat:false,keyCode:124)!
+        window.sendEvent(plus)
+        try require(view.ink.marks[0].lineWidth==11,"方向键未以 0.5 pt 微调")
+        view.travelInk(redo:false)
+        try require(!panel.frame.intersects(view.toolbar.frame) && view.bounds.contains(panel.frame) && view.ink.marks[0].color==blue,"属性挡住主操作或撤销未正确回显")
+        root.layoutSubtreeIfNeeded();window.displayIfNeeded()
+        try snapshot(root,to:directory.appendingPathComponent("selection-ink-appearance.png"))
+        click(panel.close)
+        let r=view.ink.marks[1].bounds.pixels(in:view.bounds.size), edge=CGPoint(x:r.minX,y:r.midY)
+        routedDrag(edge,edge);click(panel.chip);click(panel.colors[2]);click(panel.widths[0]);click(panel.close)
+        try require(view.ink.marks[1].color.hex=="233239" && view.ink.marks[1].lineWidth==4 && view.ink.marks[0].color==blue && view.ink.marks[0].lineWidth==10,"方框未独立修改")
+        let objects=view.ink.marks, steps=view.ink.past.count
+        click(view.toolbar.inkButtons[1]);click(panel.chip);click(panel.colors[3]);click(panel.widths[0]);click(panel.close)
+        try require(view.ink.past.count==steps && view.ink.marks==objects,"改下一笔污染了撤销或已有对象")
+        routedDrag(.init(x:580,y:225),.init(x:650,y:260))
+        click(view.toolbar.inkButtons[2]);routedDrag(.init(x:590,y:275),.init(x:670,y:309))
+        try require(view.ink.marks.count==6 && Array(view.ink.marks.prefix(4))==objects && view.ink.marks.suffix(2).allSatisfy{$0.color==green && $0.lineWidth==4},"新箭头、方框没有采用下一笔属性")
         click(view.toolbar.confirm);try require(finished.count==n+1 && finished.last! == area,"有标记时确认失效")
-        return ["selection-markup-option-tools","selection-markup-edit-undo","selection-markup-confirm", "selection-release-waits-for-confirmation", "selection-move-keeps-size", "selection-resize-handles", "selection-keyboard-nudge", "selection-style-menu-and-plain-mode", "selection-style-does-not-replace-default", "selection-native-style-menu-opens-and-closes", "selection-return-confirms-once", "selection-redraw-retains-style", "selection-toolbar-fits-display-edge", "selection-toolbar-confirm-and-cancel", "selection-invalid-area-stays-open", "quick-selection-still-captures-on-release", "window-selection-waits-and-keeps-identity", "adjusted-window-becomes-region", "selection-space-reset-retains-style", "selection-appkit-hit-test-create", "selection-appkit-move-not-panel", "selection-full-edge-resize", "selection-keeps-frozen-frame", "selection-custom-native-button-opens", "selection-custom-all-controls-and-colors", "selection-custom-keeps-default-and-region", "selection-custom-invalid-color-blocks-confirmation", "selection-custom-escape-and-return-do-not-capture", "selection-custom-preview-latest-wins", "selection-custom-reset-and-enable-from-plain", "selection-custom-redraw-retains-and-edge-fits", "selection-custom-color-palette", "selection-custom-text-field-keyboard", "selection-light-interface-and-preview", "selection-custom-section-native-routing", "selection-custom-invalid-color-keeps-section", "selection-secondary-button-pixels"]
+        view.resetSelection();view.adjustable=true;view.windowMode=true
+        let cornerWindow=CaptureWindow(id:77,title:"生成的小窗口",frame:CGRect(x:855,y:8,width:78,height:62))
+        view.windows=[cornerWindow];view.restoreRecordingSelection(cornerWindow.frame,windowID:cornerWindow.id)
+        click(view.toolbar.inkButtons[2]);click(panel.chip);click(panel.colors[1]);click(panel.close)
+        routedDrag(.init(x:864,y:17),.init(x:918,y:53))
+        routedDrag(.init(x:897,y:17),.init(x:897,y:17));click(panel.chip)
+        try require(view.inkAppearanceValue?.target == .object(view.ink.marks[0].id) && !panel.isHidden && view.bounds.contains(panel.frame) && !panel.frame.intersects(view.toolbar.confirm.convert(view.toolbar.confirm.bounds,to:view)),"小窗口边缘的目标或复制按钮不可达")
+        click(view.toolbar.confirm);try require(chosen.last==77,"属性打开时点击复制未提交所选窗口")
+        return ["appearance-edge-window", "appearance-object-target-and-width", "appearance-real-slider-single-undo", "appearance-hex-and-escape", "appearance-box-isolation", "appearance-next-pen-and-continuous-draw", "selection-markup-option-tools","selection-markup-edit-undo","selection-markup-confirm", "selection-release-waits-for-confirmation", "selection-move-keeps-size", "selection-resize-handles", "selection-keyboard-nudge", "selection-style-menu-and-plain-mode", "selection-style-does-not-replace-default", "selection-native-style-menu-opens-and-closes", "selection-return-confirms-once", "selection-redraw-retains-style", "selection-toolbar-fits-display-edge", "selection-toolbar-confirm-and-cancel", "selection-invalid-area-stays-open", "quick-selection-still-captures-on-release", "window-selection-waits-and-keeps-identity", "adjusted-window-becomes-region", "selection-space-reset-retains-style", "selection-appkit-hit-test-create", "selection-appkit-move-not-panel", "selection-full-edge-resize", "selection-keeps-frozen-frame", "selection-custom-native-button-opens", "selection-custom-all-controls-and-colors", "selection-custom-keeps-default-and-region", "selection-custom-invalid-color-blocks-confirmation", "selection-custom-escape-and-return-do-not-capture", "selection-custom-preview-latest-wins", "selection-custom-reset-and-enable-from-plain", "selection-custom-redraw-retains-and-edge-fits", "selection-custom-color-palette", "selection-custom-text-field-keyboard", "selection-light-interface-and-preview", "selection-custom-section-native-routing", "selection-custom-invalid-color-keeps-section", "selection-secondary-button-pixels"]
     }
     private static func require(_ value: Bool, _ message: String) throws { if !value { throw DeveloperChecks.CheckFailure(message) } }
     private static func snapshot(_ view: NSView, to url: URL) throws {
@@ -278,7 +333,7 @@ enum SelectionChecks {
 }
 
 extension SelectionChecks {
-    static func delivery(app:AppController,board:NSPasteboard) async throws {
+    static func delivery(app:AppController,board:NSPasteboard,directory:URL) async throws {
         let controller=SelectionController()
         defer { controller.cancel() }
         var frames:[CGDirectDisplayID:FrozenFrame]=[:]
@@ -299,16 +354,31 @@ extension SelectionChecks {
         view.restoreRecordingSelection(crop,windowID:nil)
         let w=view.bounds.width,h=view.bounds.height
         let annotation=Annotation(kind:.redact,start:UnitPoint(100/w,120/h),end:UnitPoint(200/w,200/h))
-        view.ink.marks=[annotation];let originalChange=board.changeCount
+        let arrow=Annotation(kind:.arrow,start:UnitPoint(90/w,115/h),end:UnitPoint(155/w,115/h))
+        view.ink.marks=[annotation,arrow];view.ink.selected=1;view.refresh()
+        view.setInkAppearance(.object(arrow.id),.color(RGBColor(hex:"365BDD")))
+        view.setInkAppearance(.object(arrow.id),.width(5))
+        let expected=view.ink.marks, originalChange=board.changeCount
         view.confirmSelection()
         for _ in 0..<100 where view.outputError==nil { try await Task.sleep(for:.milliseconds(10)) }
-        try require(view.outputError != nil && view.ready && view.ink.marks==[annotation] && board.changeCount==originalChange && completed==0,"失败没有保留原选区或改写剪贴板")
+        try require(view.outputError != nil && view.ready && view.ink.marks==expected && board.changeCount==originalChange && completed==0,"失败没有保留原选区或改写剪贴板")
         view.confirmSelection()
         for _ in 0..<150 where completed==0 { try await Task.sleep(for:.milliseconds(20)) }
         guard completed==1,attempts==2,let document=app.lastDocument,let data=board.data(forType:.png) else { throw DeveloperChecks.CheckFailure("重试没有提交标注截图") }
         let snapshot=try await document.projectSnapshot()
-        try require(snapshot.version==2 && snapshot.edits.annotations.map(\.id)==[annotation.id] && document.original.width==300 && board.data(forType:.tiff) != nil,"剪贴板格式、源尺寸或项目标记丢失")
+        try require(snapshot.version==2 && snapshot.edits.annotations.map(\.id)==[annotation.id,arrow.id] && snapshot.edits.annotations.last?.color.hex=="365BDD" && snapshot.edits.annotations.last?.lineWidth==5 && document.original.width==300 && board.data(forType:.tiff) != nil,"剪贴板格式、源尺寸或项目标记丢失")
         let rendered=try await document.rendered(), png=try StyleCompositor.decode(data)
+        try data.write(to:directory.appendingPathComponent("selection-ink-copy.png"))
+        guard let sample=png.cropping(to:CGRect(x:45,y:25,width:1,height:1)),
+              let rgba=CGContext(data:nil,width:1,height:1,bitsPerComponent:8,bytesPerRow:4,space:CGColorSpace(name:CGColorSpace.sRGB)!,bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue) else {throw DeveloperChecks.CheckFailure("无法读取复制图像")}
+        rgba.draw(sample,in:CGRect(x:0,y:0,width:1,height:1))
+        let pixel=Array(UnsafeBufferPointer(start:rgba.data!.assumingMemoryBound(to:UInt8.self),count:4))
+        try require(pixel==[54,91,221,255],"1× PNG 箭身不是设定的 #365BDD：\(pixel)")
+        let saved=try await app.prepareExport(document)
+        let reopened=try CaptureProject.decode(snapshot.encoded())
+        let restored=try CaptureDocument.restore(reopened,image:reopened.image())
+        let restoredPixels=try await restored.rendered()
+        try require(try saved.data==data && StyleCompositor.encode(restoredPixels)==StyleCompositor.encode(png),"PNG 导出或项目重开与复制图像不一致")
         try require(try StyleCompositor.encode(rendered)==StyleCompositor.encode(png),"私有剪贴板与编辑器输出不一致")
         try require(try StyleCompositor.encode(rendered) != StyleCompositor.encode(document.original),"遮挡未写入复制结果")
     }
