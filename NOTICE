@@ -2,6 +2,10 @@ Capture
 Copyright (C) 2026 why-evolving and contributors.
 SPDX-License-Identifier: AGPL-3.0-only
 
+Capture 0.14.0 (2026-12-18) changes capture, editing, privacy review, GIF
+recording and distribution. See CHANGELOG.md in the matching source:
+https://github.com/why-evolving/capture/archive/refs/tags/v0.14.0.zip
+
 Original project source code, documentation and assets are licensed under version 3
 of the GNU Affero General Public License only. Third-party material identified in
 THIRD_PARTY_NOTICES.md retains its own terms. The license document itself retains

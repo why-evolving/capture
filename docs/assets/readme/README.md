@@ -1,15 +1,14 @@
 # README 展示资源 / Showcase assets
 
-这些资源仅用于项目介绍，不是应用运行依赖。
-
-| 文件 | 来源 |
+| 文件 | 来源与场景 |
 | --- | --- |
-| `hero.svg` | 为本项目绘制的原创矢量封面。裁切框图形延续 `scripts/make-icon.swift` 的几何设计；卡片为装饰插画，不代表额外应用功能。无外部图片、字体文件或脚本 |
-| `editor.png` | v0.6.2 应用自身的编辑器视图，使用 `SampleImage.make` 生成的示例和示例箭头标注 |
-| `presets.png` | v0.6.2 应用自身的预设管理界面，使用同一生成示例 |
-| `recording.png` | v0.6.2 应用自身的录屏配置视图。未录制桌面或环境麦克风 |
-| `selection.png` | v0.7.1 实际选区属性面板，在应用自行生成的样例上绘制箭头、方框、马赛克和实心遮挡 |
+| `hero.svg` | 原创矢量封面，沿用图标脚本的几何构图，不引入脚本、外部图片或字体文件 |
+| `editor.png` | 0.14.0 编辑器，`SampleImage.make` 生成的示例和渐变背景 |
+| `presets.png` | 0.14.0 预设库，沿用「海盐」与同一示例 |
+| `selection.png` | 0.14.0 冻结选区，在生成样例上绘制方框、箭头、马赛克与实心遮挡 |
+| `recording.png` | 0.14.0 视频设置，显示通用的系统默认麦克风选项 |
+| `gif.png` | 0.14.0 GIF 选区浮条，静音、10 秒上限、3 秒倒计时 |
 
-PNG 保留原始像素及必要色彩信息，移除文字、时间与其他附加元数据。不包含真实聊天、第三方应用截图、私人目录、设备名称或个人媒体。图中中文文案来自应用示例与控件，英文 README 不表示应用已经完整英文化。
+五张 PNG 都由应用在隔离自检中渲染，保留原始像素数据，只含 IHDR、IDAT、IEND 块。无桌面实拍、真实聊天、第三方应用、设备名称或真实麦克风采集。示例仍是中文界面。
 
-Images show the real v0.6.2 and v0.7.1 interfaces with app-generated fixtures. No desktop capture or ambient microphone was used. PNG pixel data is unchanged; optional metadata has been removed. The hero is original vector artwork, not an additional UI screen. Assets are provided under the repository license, subject to the system-component rights described in [third-party notices](../../../THIRD_PARTY_NOTICES.md).
+The PNGs show Capture 0.14.0 rendered with app-generated fixtures, not desktop screenshots. No user content, device profile, EXIF or microphone recording is included. The hero is original vector artwork, not an additional application screen. See [third-party notices](../../../THIRD_PARTY_NOTICES.md) for system components.

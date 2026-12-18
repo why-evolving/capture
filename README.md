@@ -9,11 +9,11 @@
 **简体中文** · [English](README.en.md)
 
 [![macOS 14+](https://img.shields.io/badge/macOS-14%2B-24233f?style=flat-square)](docs/distribution.md)
-[![Apple Silicon](https://img.shields.io/badge/Apple_Silicon-arm64-7763c6?style=flat-square)](https://github.com/why-evolving/capture/releases/tag/v0.7.1)
-[![Public Preview](https://img.shields.io/badge/Preview-v0.7.1-458caa?style=flat-square)](https://github.com/why-evolving/capture/releases/tag/v0.7.1)
+[![Apple Silicon](https://img.shields.io/badge/Apple_Silicon-arm64-7763c6?style=flat-square)](https://github.com/why-evolving/capture/releases/tag/v0.14.0)
+[![Public Preview](https://img.shields.io/badge/Preview-v0.14.0-458caa?style=flat-square)](https://github.com/why-evolving/capture/releases/tag/v0.14.0)
 [![AGPL-3.0-only](https://img.shields.io/badge/License-AGPL--3.0--only-69978b?style=flat-square)](LICENSE)
 
-**[↓ 下载 Mac 版](https://github.com/why-evolving/capture/releases/download/v0.7.1/Capture-0.7.1-mac-arm64.zip)** · [全部版本](https://github.com/why-evolving/capture/releases) · [快速上手](#快速上手) · [开发文档](docs/README.md)
+**[↓ 下载 Mac 版](https://github.com/why-evolving/capture/releases/download/v0.14.0/Capture-0.14.0-mac-arm64.zip)** · [0.14.0 有哪些变化](CHANGELOG.md) · [全部版本](https://github.com/why-evolving/capture/releases) · [快速上手](#快速上手) · [开发文档](docs/README.md)
 
 </div>
 
@@ -32,27 +32,29 @@
 ### 截图，保留当下的样子
 
 - **冻结画面**：开始选取时保留画面，方便截住悬浮菜单和临时状态。
+- **窗口跟随鼠标预选**：指向浮窗，单击锁定。直接拖动还是自由框选；起点偏了，按住空格移动整个选框，松开继续拉。
 - **快截或细调**：区域、窗口、全屏；可切换直接完成与框选调整，框内拖动、边角缩放、回车确认。
 - **截完就能粘贴**：自动复制，缩略图提供编辑、保存、置顶等入口。
-- **长内容也能整理**：提供滚动截图与拼图工具。
+- **框住一张卡片**：点选框的像素尺寸，预览「贴合内容」建议，再决定要不要收紧边界。
+- **长内容也能整理**：向上或向下接长图、手调接缝、裁掉头尾。从最近截图依次选 2–6 张，拼成对照图。
 
 ### 美化，让每一张都有自己的风格
 
 - 渐变、极光、纯色、透明及图片背景，搭配留白、圆角与阴影。
 - 浅色或深色 Mac 窗口装饰；从截图提取配色，或自行调整颜色。
-- 多个命名预设，支持预览、搜索、导入和导出；可指定一个默认预设并开启自动应用。
-- 选区旁也能改样式；关闭自动美化，就回到普通截图。
+- 开启「自动美化 → 沿用上次」。在新截图的编辑器点一次「深色窗口」，下张截图和重启后都会继续用。要一直用同一款，就选「固定使用」。
+- 预设可以命名、预览、搜索、导入和导出。临时试样式用「仅本次应用」或「仅本图应用」，不会改下一张。
 - 复制与导出使用同一成品渲染链；预览缩放不决定输出清晰度，100% 保持源像素。
 
 <details>
 <summary><strong>查看预设管理界面</strong></summary>
 <br>
-<img src="docs/assets/readme/presets.png" alt="预设管理：命名样式列表、实时示例预览、截图默认标记与自动应用开关" width="100%">
+<img src="docs/assets/readme/presets.png" alt="预设管理：正在沿用海盐预设，可设为固定默认或应用到当前图片" width="100%">
 </details>
 
 ### 在选区里标记，再复制
 
-框选后点箭头、方框或马赛克，直接在冻结画面上拖动。使用快速截图时，按住 **⌥ Option** 再松开鼠标，仅这一次停在选区；平时松手仍直接复制。
+在冻结画面上画箭头、方框、椭圆、直线，写字或编号。用聚光、标签和水印讲清重点，也能用画笔涂抹遮挡。使用快速截图时，按住 **⌥ Option** 再松开鼠标，仅这一次停在选区；平时松手仍直接复制。
 
 - **改已画的标记**：轻点箭身或方框边缘，再点「这支箭头」或「这个方框」。换色或调线宽只影响这个对象。
 - **改下一笔**：选中箭头或方框工具，点「下一笔」。可选常用色、输入 HEX，或在 1–12 pt 间以 0.5 pt 为单位调节。
@@ -60,11 +62,13 @@
 
 <img src="docs/assets/readme/selection.png" alt="在冻结选区把箭头改为蓝色 5 pt，旁边的方框仍是红色；复制按钮位于选区下方" width="100%">
 
-### 标注、提取、继续编辑
+### 取字、遮挡，再核对成品
 
-箭头、文字、手绘与遮挡，裁剪与撤销重做；OCR 提取文字，置顶图片方便对照。可以保存可编辑的 `.capture` 项目，也可以按需开启本地历史。
+- 在图上点一行文字，校对后复制。也能查看二维码内容，或给整张码加实心遮挡。可开启复制前隐私检查，漏掉的地方手工补上。
+- 修改后，剪贴板里还是上一次的版本。重新点「复制」，或选「复制并保存 PNG…」。**「复制无美化版」保留裁剪、标注和遮挡；「复制原始截图」会绕过这些编辑。**
+- 截后缩略图可翻看最近作品。置顶参考图可滚轮缩放、临时隐藏，也能保存可编辑的 `.capture` 项目。
 
-> 带选区标记的项目使用 v2，请用 0.7.0 或更新版本打开。新版仍可打开 v1 项目。
+> 识别可能漏项，局部遮住的二维码仍可能被读出。分享前检查最终 PNG，别发送包含原图的项目。新版能打开 v1/v2；含采集倍率或新效果的项目可能写成 v3/v4，请用 0.14.0 打开。
 
 ### 录屏，快一点，也能调细一点
 
@@ -82,7 +86,7 @@
 区域、窗口或全屏；电脑声音与麦克风独立开关、调整音量。可选择麦克风设备、画质上限、帧率、鼠标指针和倒计时。
 
 **录完再决定怎么分享**<br>
-支持暂停、继续、停止，MP4 预览、另存与恢复。录屏保留实时画面，不套用静态截图的美化预设。
+查看音量电平，临时静音或暂停。MP4 可回放、裁掉首尾，另存视频或导出 GIF 副本。录屏不套用截图预设。
 
 </td>
 <td width="46%" align="center">
@@ -91,9 +95,15 @@
 </tr>
 </table>
 
+### 只需要几秒？直接录 GIF
+
+菜单栏选「录 GIF」，框住要演示的区域就能开始。浮条可切换视频 / GIF，保留选区。动图无声，最长可选 5、10 或 15 秒，提供 640 px · 10 fps 和 960 px · 15 fps 两档上限；可提前停止。
+
+<img src="docs/assets/readme/gif.png" alt="GIF 快速录制浮条：区域、轻巧模式、最长 10 秒、倒计时 3 秒" width="100%">
+
 ## 快速上手
 
-1. **[下载 v0.7.1 预览版](https://github.com/why-evolving/capture/releases/tag/v0.7.1)**，解压 ZIP，将 `Capture.app` 拖进「应用程序」。无需安装 Xcode。
+1. **[下载 v0.14.0 预览版](https://github.com/why-evolving/capture/releases/tag/v0.14.0)**，解压 ZIP，将 `Capture.app` 拖进「应用程序」。无需安装 Xcode。
 2. 打开 Capture，从菜单栏使用；按欢迎页指引授予屏幕录制权限。只有需要录制麦克风时才授权麦克风，系统要求时退出重开。
 3. 按截图快捷键框选，粘贴即可；想修饰时打开截后缩略图。
 
@@ -104,7 +114,7 @@
 | 确认已调整的选区 | <kbd>Return</kbd> |
 | 取消选区 | <kbd>Esc</kbd> |
 
-两组全局快捷键都可在设置中单独修改。更喜欢固定样式？打开预设，选中喜欢的一项，设为默认，再开启「截图时自动套用默认预设」。
+两组快捷键都可在设置中单独修改。录制快捷键沿用上次选的视频或 GIF 格式。
 
 > [!IMPORTANT]
 > 当前为 **Apple 芯片 Mac 的预览版**，声明最低 macOS 14；旧系统和全部硬件组合尚未完成全面验收。**未经过 Apple Developer ID 签名或公证**。若可信下载被拦截，先尝试打开，再到「系统设置 → 隐私与安全性」选择「仍要打开」。参见 [Apple 官方说明](https://support.apple.com/zh-cn/102445) 与[安装指南](docs/distribution.md)。
@@ -115,7 +125,7 @@
 从同一版本页面下载 ZIP 和 `.zip.sha256`，在二者所在目录运行：
 
 ```sh
-shasum -a 256 -c Capture-0.7.1-mac-arm64.zip.sha256
+shasum -a 256 -c Capture-0.14.0-mac-arm64.zip.sha256
 ```
 
 看到 `OK` 表示文件与提供的校验值一致。请从本仓库的 Release 页面获取文件。
@@ -126,7 +136,9 @@ shasum -a 256 -c Capture-0.7.1-mac-arm64.zip.sha256
 
 截图、录屏和 OCR 在本机处理，无需账号，不依赖自建云端。历史记录可选开启；系统分享的去向由你选择。屏幕和麦克风使用 macOS 系统权限管理。
 
-**目前未提供** Intel / Windows / iOS 版本、GIF 录制、摄像头画中画、视频剪辑、视频背景美化及云端分享链接。这里展示的是当前功能；需求中的后续规划不代表已经实现。
+可选的自动滚动和录制快捷键提示需要额外的系统权限；不用这两项也可以手动滚动和录制。见[权限与隐私](SECURITY.md)。
+
+**目前未提供** Intel / Windows / iOS 版本、摄像头画中画、多轨视频编辑、视频背景美化或云端分享链接。
 
 ## 为开发者准备
 
@@ -149,7 +161,7 @@ zsh scripts/build.sh .build/release-candidate
 open .build/release-candidate/Capture.app
 ```
 
-签名准备可能需要钥匙串确认。详细环境、验证方式和贡献流程见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+仅源码构建需要这一步：脚本会在当前用户钥匙串中创建或复用本机签名身份，为自签证书设置信任（仅代码签名用途）。详细环境、验证方式和贡献流程见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 | 深入了解 | 入口 |
 | --- | --- |

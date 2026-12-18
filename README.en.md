@@ -9,11 +9,11 @@ A native macOS app for capturing, styling and sharing what is on your screen.
 [简体中文](README.md) · **English**
 
 [![macOS 14+](https://img.shields.io/badge/macOS-14%2B-24233f?style=flat-square)](docs/distribution.md)
-[![Apple Silicon](https://img.shields.io/badge/Apple_Silicon-arm64-7763c6?style=flat-square)](https://github.com/why-evolving/capture/releases/tag/v0.7.1)
-[![Public Preview](https://img.shields.io/badge/Preview-v0.7.1-458caa?style=flat-square)](https://github.com/why-evolving/capture/releases/tag/v0.7.1)
+[![Apple Silicon](https://img.shields.io/badge/Apple_Silicon-arm64-7763c6?style=flat-square)](https://github.com/why-evolving/capture/releases/tag/v0.14.0)
+[![Public Preview](https://img.shields.io/badge/Preview-v0.14.0-458caa?style=flat-square)](https://github.com/why-evolving/capture/releases/tag/v0.14.0)
 [![AGPL-3.0-only](https://img.shields.io/badge/License-AGPL--3.0--only-69978b?style=flat-square)](LICENSE)
 
-**[↓ Download for Mac](https://github.com/why-evolving/capture/releases/download/v0.7.1/Capture-0.7.1-mac-arm64.zip)** · [All releases](https://github.com/why-evolving/capture/releases) · [Quick start](#quick-start) · [Documentation](docs/README.md)
+**[↓ Download for Mac](https://github.com/why-evolving/capture/releases/download/v0.14.0/Capture-0.14.0-mac-arm64.zip)** · [What’s new in 0.14.0](CHANGELOG.md) · [All releases](https://github.com/why-evolving/capture/releases) · [Quick start](#quick-start) · [Documentation](docs/README.md)
 
 </div>
 
@@ -32,27 +32,29 @@ A native macOS app for capturing, styling and sharing what is on your screen.
 ### Keep the moment still
 
 - **Frozen selection** preserves the scene when selection begins, including hover menus and temporary states.
+- **Hover to preview a window**, then click to lock it. Drag for a free selection instead. Hold Space while dragging to reposition the whole box; release Space to continue sizing.
 - **Quick or precise**: capture a region, window or full screen. Switch between immediate capture and an adjustable selection; drag inside, resize at the edges and press Return to confirm.
 - **Ready to paste**: copy automatically, then use the thumbnail to edit, save or pin the image.
-- **Organize longer content** with scrolling capture and collage tools.
+- **Fit a card**: click the pixel dimensions to preview a tighter boundary before applying it.
+- **Work with longer content**: stitch up or down, correct seams and trim the ends. Select 2–6 recent shots in order to assemble a comparison.
 
 ### Give every screenshot a style
 
 - Gradient, aurora, solid, transparent and image backgrounds, with padding, rounded corners and shadows.
 - Light or dark Mac window decorations; extract a palette from your screenshot or choose your own colors.
-- Multiple named presets with previews, search, import and export. Set one as the default and apply it automatically to new captures.
-- Adjust styling beside the selection, or turn automatic styling off for plain screenshots.
+- Turn on automatic styling and choose **沿用上次** (last used). Pick a preset in a new screenshot’s editor and it sticks across captures and restarts. Choose **固定使用** to pin one instead.
+- Name, preview, search, import and export presets. Apply a style to this shot only without changing what comes next.
 - Copy and export share the same final render. Preview zoom does not determine export resolution; 100% preserves source pixels.
 
 <details>
 <summary><strong>Explore the preset manager</strong></summary>
 <br>
-<img src="docs/assets/readme/presets.png" alt="Preset manager with named styles, a sample preview, a default marker and an automatic styling toggle" width="100%">
+<img src="docs/assets/readme/presets.png" alt="Preset manager with named styles, a sample preview, the last-used preset and an automatic styling toggle" width="100%">
 </details>
 
 ### Mark up the selection before you copy
 
-Draw an arrow, outline a box or pixelate a region directly on the frozen screen. In quick capture mode, hold **Option** as you release the mouse to mark up just this shot. Release normally to copy immediately.
+Add arrows, shapes, freehand strokes, text and numbered steps directly on the frozen screen. Emphasize a detail with a spotlight, label or watermark, or brush over private areas. In quick capture mode, hold **Option** as you release the mouse to mark up just this shot. Release normally to copy immediately.
 
 - **Change one mark:** click an arrow shaft or the edge of a box, then open its appearance button. The other marks keep their color and width.
 - **Set the next stroke:** choose the arrow or box tool and open **下一笔** (next stroke). Pick a swatch or enter a hex color; adjust the width from 1 to 12 pt in half-point steps.
@@ -60,11 +62,13 @@ Draw an arrow, outline a box or pixelate a region directly on the frozen screen.
 
 <img src="docs/assets/readme/selection.png" alt="A selected blue 5 pt arrow beside an unchanged red box, with the appearance panel open and Copy below the selection" width="100%">
 
-### Annotate, extract and keep editing
+### Extract text, redact and check the result
 
-Arrows, text, freehand drawing and redaction, with cropping, undo and redo. Extract text with OCR and pin images for reference. Save an editable `.capture` project or enable optional local history.
+- Click a line on the image, correct it and copy just that text. Inspect QR codes or cover a whole code with a solid block. Optional pre-copy review lets you add missing redactions by hand.
+- After an edit, the clipboard still holds the previous version. Copy again or copy and save a PNG together. **Copy without styling keeps crops, marks and redactions. Copy original bypasses them.**
+- Browse recent work from the thumbnail, zoom or temporarily hide pinned images and save editable `.capture` projects.
 
-> Projects with in-selection marks use format v2 and require Capture 0.7.0 or later. Capture still opens v1 projects.
+> Recognition can miss details, and partially obscured QR codes may still scan. Check the final PNG before sharing. Editable projects retain the original. Capture reads v1/v2 projects. Capture scale and new effects may require v3/v4; open those projects with 0.14.0.
 
 ### Record quickly, with room to fine-tune
 
@@ -82,7 +86,7 @@ Switch to adjustable selection, move the frame, resize using its eight handles a
 Record a region, window or full screen. Toggle system audio and microphone separately, adjust their volumes, and choose the microphone device, resolution limit, frame rate, cursor visibility and countdown.
 
 **Finish and share**<br>
-Pause, resume, stop, preview, save and recover local MP4 recordings. Video captures the live scene; static screenshot styling is not applied to recordings.
+Check the audio meters, mute a source or pause. Preview an MP4, trim its ends and save a video or GIF copy. Screenshot presets do not apply to recordings.
 
 </td>
 <td width="46%" align="center">
@@ -91,9 +95,15 @@ Pause, resume, stop, preview, save and recover local MP4 recordings. Video captu
 </tr>
 </table>
 
+### Need just a few seconds? Record a GIF
+
+Choose **录 GIF** from the menu bar and select a region. Switch between video and GIF without losing your selection. Silent GIFs have a 5, 10 or 15 second limit, with profiles up to 640 px at 10 fps or 960 px at 15 fps. Stop early at any time.
+
+<img src="docs/assets/readme/gif.png" alt="Quick GIF toolbar: region capture, compact profile, 10-second limit and three-second countdown" width="100%">
+
 ## Quick start
 
-1. **[Download the v0.7.1 preview](https://github.com/why-evolving/capture/releases/tag/v0.7.1)**, unzip it and move `Capture.app` into Applications. Xcode is not required to run the app.
+1. **[Download the v0.14.0 preview](https://github.com/why-evolving/capture/releases/tag/v0.14.0)**, unzip it and move `Capture.app` into Applications. Xcode is not required to run the app.
 2. Open Capture and use its menu bar item. Follow the welcome screen to grant screen recording access. Grant microphone access only if you want to record it, and relaunch if macOS requests it.
 3. Use the screenshot shortcut, select a region and paste. Open the resulting thumbnail when you want to edit.
 
@@ -104,7 +114,7 @@ Pause, resume, stop, preview, save and recover local MP4 recordings. Video captu
 | Confirm an adjusted selection | <kbd>Return</kbd> |
 | Cancel selection | <kbd>Esc</kbd> |
 
-Both global shortcuts can be changed independently in Settings. To reuse a style, select a preset, make it the default and enable automatic styling for new screenshots.
+Change either shortcut independently in Settings. The recording shortcut remembers whether you last chose video or GIF.
 
 > [!IMPORTANT]
 > This is an **Apple Silicon preview** declaring macOS 14 as the minimum. Older systems and all hardware combinations have not been fully validated. The app is **not Developer ID signed or notarized by Apple**. If macOS blocks a trusted download, try opening it first, then choose Open Anyway in System Settings → Privacy & Security. See [Apple's guide](https://support.apple.com/en-us/102445) and the [installation notes](docs/distribution.md).
@@ -115,7 +125,7 @@ Both global shortcuts can be changed independently in Settings. To reuse a style
 Download the ZIP and its `.zip.sha256` file from the same release. In their directory, run:
 
 ```sh
-shasum -a 256 -c Capture-0.7.1-mac-arm64.zip.sha256
+shasum -a 256 -c Capture-0.14.0-mac-arm64.zip.sha256
 ```
 
 `OK` confirms the file matches the supplied checksum. Get both files from this repository's Release page.
@@ -126,7 +136,9 @@ shasum -a 256 -c Capture-0.7.1-mac-arm64.zip.sha256
 
 Screenshots, recordings and OCR are processed on your Mac. No account or project-operated cloud service is required. Local history is optional, and you choose destinations in the system share sheet. macOS manages screen and microphone permissions.
 
-**Not available yet:** Intel, Windows or iOS builds; GIF recording; camera picture-in-picture; video editing; video background styling; cloud sharing links. Features described here are available in the current app; future requirements are not a promise of implemented functionality.
+Optional auto-scroll and recording shortcut hints need additional system permissions. You can still scroll manually and record without these features. See [Security and privacy](SECURITY.md).
+
+**Not available:** Intel, Windows or iOS builds; camera picture-in-picture; multitrack video editing; video background styling; cloud sharing links.
 
 ## For developers
 
@@ -149,7 +161,7 @@ zsh scripts/build.sh .build/release-candidate
 open .build/release-candidate/Capture.app
 ```
 
-Signing setup may require Keychain confirmation. See [CONTRIBUTING.md](CONTRIBUTING.md) for build, verification and contribution details.
+For source builds only, setup creates or reuses an identity in your user keychain and grants the local certificate trust for code signing only. See [CONTRIBUTING.md](CONTRIBUTING.md) for build, verification and contribution details.
 
 | Explore | Links |
 | --- | --- |
