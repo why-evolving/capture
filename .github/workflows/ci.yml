@@ -16,6 +16,7 @@ jobs:
           python3 scripts/check-docs.py
           python3 scripts/ui-controls.py --check
           python3 scripts/check-publication.py
+          python3 scripts/test-package.py
       - name: Report validator regression
         run: |
           python3 scripts/check-native-report.py --self-test
