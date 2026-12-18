@@ -1,0 +1,2682 @@
+{
+  "schemaVersion": 1,
+  "release": "0.14.0",
+  "scope": "Every interactive constructor declaration or repeated family in production UI; labels and component internals excluded. System file/share/alert dialogs keep native semantics. Plain cards/icons/rows have explicit hit areas and labels at call sites.",
+  "spec": "docs/design/flow/README.md",
+  "declarations": [
+    {
+      "file": "Sources/Capture/AppController.swift",
+      "line": 829,
+      "control": "CapturePanelField",
+      "recipe": "field/native-editor",
+      "declaration": "let field = CapturePanelField(input: suggested)"
+    },
+    {
+      "file": "Sources/Capture/AppController.swift",
+      "line": 831,
+      "control": "NSButton",
+      "recipe": "toggle-or-color-chip/native",
+      "declaration": "let makeDefault = NSButton(checkboxWithTitle: \"同时设为截图默认\", target: nil, action: nil)"
+    },
+    {
+      "file": "Sources/Capture/AppController.swift",
+      "line": 939,
+      "control": "NSMenuItem",
+      "recipe": "menu/system-item",
+      "declaration": "let appItem = NSMenuItem(); let appMenu = NSMenu()"
+    },
+    {
+      "file": "Sources/Capture/AppController.swift",
+      "line": 942,
+      "control": "NSMenuItem",
+      "recipe": "menu/system-item",
+      "declaration": "let settings = NSMenuItem(title: \"设置…\", action: #selector(settingsAction), keyEquivalent: \",\"); settings.target = self; appMenu.addItem(settings)"
+    },
+    {
+      "file": "Sources/Capture/AppController.swift",
+      "line": 946,
+      "control": "NSMenuItem",
+      "recipe": "menu/system-item",
+      "declaration": "let file = NSMenuItem(); let fileMenu = NSMenu(title: \"文件\")"
+    },
+    {
+      "file": "Sources/Capture/AppController.swift",
+      "line": 950,
+      "control": "NSMenuItem",
+      "recipe": "menu/system-item",
+      "declaration": "let item = NSMenuItem(title: title, action: action, keyEquivalent: key); item.target = self; fileMenu.addItem(item)"
+    },
+    {
+      "file": "Sources/Capture/AppController.swift",
+      "line": 957,
+      "control": "NSMenuItem",
+      "recipe": "menu/system-item",
+      "declaration": "let edit = NSMenuItem(); let editMenu = NSMenu(title: \"编辑\")"
+    },
+    {
+      "file": "Sources/Capture/AppController.swift",
+      "line": 963,
+      "control": "NSMenuItem",
+      "recipe": "menu/system-item",
+      "declaration": "let helpItem = NSMenuItem(), help = NSMenu(title: \"帮助\")"
+    },
+    {
+      "file": "Sources/Capture/CollageView.swift",
+      "line": 163,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(model.generating ? \"生成中…\" : model.unify ? \"生成并美化\" : \"生成并编辑\") { model.generate(onCreate) }"
+    },
+    {
+      "file": "Sources/Capture/CollageView.swift",
+      "line": 171,
+      "control": "CaptureSegments",
+      "recipe": "segments",
+      "declaration": "CaptureSegments(\"图片版本\", selection: Binding(get: { model.variant }, set: { model.load($0) }),"
+    },
+    {
+      "file": "Sources/Capture/CollageView.swift",
+      "line": 175,
+      "control": "Toggle",
+      "recipe": "toggle/system",
+      "declaration": "Toggle(\"生成后统一美化\", isOn: $model.applyStyle).toggleStyle(.checkbox)"
+    },
+    {
+      "file": "Sources/Capture/CollageView.swift",
+      "line": 179,
+      "control": "CaptureSegments",
+      "recipe": "segments",
+      "declaration": "CaptureSegments(\"排列\", selection: $model.options.direction,"
+    },
+    {
+      "file": "Sources/Capture/CollageView.swift",
+      "line": 187,
+      "control": "CaptureSlider",
+      "recipe": "slider",
+      "declaration": "CaptureSlider(value: Binding("
+    },
+    {
+      "file": "Sources/Capture/CollageView.swift",
+      "line": 196,
+      "control": "CaptureColorWell",
+      "recipe": "color/system-popover",
+      "declaration": "CaptureColorWell(\"背景颜色\", selection: Binding("
+    },
+    {
+      "file": "Sources/Capture/CollageView.swift",
+      "line": 207,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { model.undoRemoval() } label: {"
+    },
+    {
+      "file": "Sources/Capture/CollageView.swift",
+      "line": 250,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { model.move(item.id, offset: -1) } label: { rowIcon(\"chevron.up\") }"
+    },
+    {
+      "file": "Sources/Capture/CollageView.swift",
+      "line": 252,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { model.move(item.id, offset: 1) } label: { rowIcon(\"chevron.down\") }"
+    },
+    {
+      "file": "Sources/Capture/CollageView.swift",
+      "line": 254,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { model.remove(item.id) } label: { rowIcon(\"xmark\") }"
+    },
+    {
+      "file": "Sources/Capture/DeliveryNotice.swift",
+      "line": 8,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"复制无美化版\") { Task { await app.copy(document, variant: .plain) } }"
+    },
+    {
+      "file": "Sources/Capture/DeliveryNotice.swift",
+      "line": 12,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"复制并保存 PNG…\") { app.requestCopyAndSave(document) }"
+    },
+    {
+      "file": "Sources/Capture/DeliveryNotice.swift",
+      "line": 38,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"复制成品\") { Task { await app.copy(document) } }"
+    },
+    {
+      "file": "Sources/Capture/DeliveryNotice.swift",
+      "line": 42,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button {"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 70,
+      "control": "ShareImageButton",
+      "recipe": "button/system-share",
+      "declaration": "ShareImageButton(document: document).frame(width: 32, height: 32)"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 71,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { document.showingRecognition = true } label: { Image(systemName: \"text.viewfinder\").frame(width: 12) }"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 73,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { app.pin(document) } label: { Image(systemName: \"pin\").frame(width: 12) }"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 76,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { app.promptSavePreset(document) } label: { StudioLabel(\"存为预设\", systemImage: \"square.stack\") }"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 77,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { Task { await app.copy(document) } } label: {"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 80,
+      "control": "Menu",
+      "recipe": "menu/system-tracking",
+      "declaration": "Menu {"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 83,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"保存 PNG…\") { document.outputFormat = .png; app.save(document) }"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 84,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"保存 JPEG…\") { document.outputFormat = .jpeg; app.save(document) }"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 86,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"复制原始截图（不含编辑）\") { Task { await app.copy(document, originalOnly: true) } }"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 87,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"保存原始截图（不含编辑）…\") { app.save(document, originalOnly: true) }"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 88,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"保存可编辑项目…\") { app.saveProject(document) }"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 89,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"更多导出设置\") { tab = .export }"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 102,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { tab = item } label: {"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 116,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { document.reset() } label: {"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 127,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { document.undo() } label: { Image(systemName: \"arrow.uturn.backward\").frame(width: 32, height: 32).contentShape(Rectangle()) }"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 129,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { document.redo() } label: { Image(systemName: \"arrow.uturn.forward\").frame(width: 32, height: 32).contentShape(Rectangle()) }"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 135,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { document.showOriginal.toggle() } label: {"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 165,
+      "control": "CaptureChoice",
+      "recipe": "choice/native-menu",
+      "declaration": "CaptureChoice(\"预览缩放\", selection: $zoom, options: [(0.0,\"适应\"),(0.5,\"50%\"),(1.0,\"100%\"),(2.0,\"200%\"),(4.0,\"400%\")])"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 171,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"查看成品\") { tab = .background }"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 173,
+      "control": "Toggle",
+      "recipe": "toggle/system",
+      "declaration": "Toggle(\"美化此图\", isOn: Binding(get: { document.useStyle }, set: { document.change(style: document.style, enabled: $0) }))"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 215,
+      "control": "Toggle",
+      "recipe": "toggle/system",
+      "declaration": "Toggle(\"新截图自动美化\", isOn: Binding(get: { store.preferences.automaticStyle }, set: { enabled in"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 229,
+      "control": "Menu",
+      "recipe": "menu/system-tracking",
+      "declaration": "Menu {"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 240,
+      "control": "Menu",
+      "recipe": "menu/system-tracking",
+      "declaration": "Menu(\"仅本图应用\") {"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 242,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(preset.name) { app.applyPreset(preset, to: document, thisImageOnly: true) }"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 246,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"预览与管理全部预设…\") { app.showPresets(document: document) }"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 257,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { app.applyPreset(preset, to: document) } label: {"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 280,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"仅本图应用\") { app.applyPreset(preset, to: document, thisImageOnly: true) }"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 281,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"设为截图默认\") { store.setDefaultPreset(preset.id) }"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 287,
+      "control": "CaptureSegments",
+      "recipe": "segments",
+      "declaration": "CaptureSegments(\"背景类型\", selection: styleBinding(\\.background), options: BackgroundKind.allCases.map { ($0, $0.label) })"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 294,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button {"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 305,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { document.suggestBackground() } label: {"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 318,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { var style = document.style; style.ratio = ratio; document.setStyle(style) } label: {"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 338,
+      "control": "CaptureSegments",
+      "recipe": "segments",
+      "declaration": "CaptureSegments(\"垂直位置\", selection: styleBinding(\\.position), options: VerticalPosition.allCases.map { ($0, $0.label) })"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 389,
+      "control": "CaptureColorWell",
+      "recipe": "color/system-popover",
+      "declaration": "CaptureColorWell(\"标注颜色\", selection: Binding(get: { (object?.color ?? annotationColor).color }, set: { value in"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 402,
+      "control": "CaptureSlider",
+      "recipe": "slider",
+      "declaration": "CaptureSlider(value: Binding(get: { width / scale }, set: { value in"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 411,
+      "control": "TextField",
+      "recipe": "field/shared-style",
+      "declaration": "TextField(\"文字内容\", text: Binding(get: { object?.text ?? annotationText }, set: { value in"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 417,
+      "control": "CaptureSegments",
+      "recipe": "segments",
+      "declaration": "CaptureSegments(\"不透明度\", selection: Binding(get: { object?.effectiveOpacity ?? watermarkOpacity }, set: { value in"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 422,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button {"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 430,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(role: .destructive) { document.deleteAnnotation(id); selectedAnnotation = nil } label: {"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 436,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { document.rotate(); selectedAnnotation = nil } label: {"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 439,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { document.flip(); selectedAnnotation = nil } label: {"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 442,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { document.removeEdits(); selectedAnnotation = nil } label: {"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 446,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { document.showingRecognition = true } label: {"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 455,
+      "control": "CaptureSegments",
+      "recipe": "segments",
+      "declaration": "CaptureSegments(\"遮挡方式\", selection: $brush, options: [(false, \"框选\"), (true, \"涂抹\")])"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 459,
+      "control": "CaptureSegments",
+      "recipe": "segments",
+      "declaration": "CaptureSegments(\"涂抹宽度\", selection: Binding(get: { object.map { $0.lineWidth / scale } ?? brushDiameter }, set: { value in"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 465,
+      "control": "CaptureSegments",
+      "recipe": "segments",
+      "declaration": "CaptureSegments(\"模糊强度\", selection: Binding(get: { object?.effectiveBlur ?? blurRadius }, set: { value in"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 470,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"改为实心遮挡\") { editSelected { $0.kind = .redact; $0.blurRadius = nil } }"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 493,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { markupTool = tool; selectedAnnotation = nil; document.showOriginal = false } label: {"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 517,
+      "control": "CaptureSegments",
+      "recipe": "segments",
+      "declaration": "CaptureSegments(\"窗口配色\", selection: styleBinding(\\.windowAppearance), options: WindowAppearance.allCases.map { ($0, $0.label) })"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 520,
+      "control": "TextField",
+      "recipe": "field/shared-style",
+      "declaration": "TextField(\"不显示标题\", text: Binding(get: { document.style.windowTitle }, set: { value in"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 529,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { app.applyPreset(preset, to: document) } label: {"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 539,
+      "control": "TextField",
+      "recipe": "field/shared-style",
+      "declaration": "TextField(\"截图名称\", text: Binding(get: { document.filename }, set: { document.filename = String($0.prefix(200)) }))"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 544,
+      "control": "CaptureSegments",
+      "recipe": "segments",
+      "declaration": "CaptureSegments(\"图片格式\", selection: $document.outputFormat, options: ImageFormat.allCases.map { ($0, $0.rawValue) })"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 551,
+      "control": "CaptureSlider",
+      "recipe": "slider",
+      "declaration": "CaptureSlider(value: $document.jpegQuality, in: 0.4...1).controlSize(.small).accessibilityLabel(\"JPEG 画质\")"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 558,
+      "control": "CaptureChoice",
+      "recipe": "choice/native-menu",
+      "declaration": "CaptureChoice(\"输出倍率\", selection: $document.outputScale, options: [(0.5,\"0.5× · 缩小\"),(1.0,\"1× · 原始像素\"),(2.0,\"2× · 放大\"),(3.0,\"3× · 放大\")])"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 568,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { app.save(document) } label: {"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 577,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { app.saveProject(document) } label: {"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 591,
+      "control": "TextField",
+      "recipe": "field/shared-style",
+      "declaration": "TextField(title,value:Binding(get:{ document.style[keyPath:key] },set:{ value in"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 597,
+      "control": "CaptureSlider",
+      "recipe": "slider",
+      "declaration": "CaptureSlider(value: Binding(get: { document.style[keyPath: key] }, set: { value in"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 606,
+      "control": "CaptureColorWell",
+      "recipe": "color/system-popover",
+      "declaration": "CaptureColorWell(key == \\.firstColor ? \"起始颜色\" : \"结束颜色\", selection: Binding(get: { document.style[keyPath: key].color }, set: { value in"
+    },
+    {
+      "file": "Sources/Capture/EditorView.swift",
+      "line": 619,
+      "control": "Toggle",
+      "recipe": "toggle/system",
+      "declaration": "Toggle(title, isOn: styleBinding(key)).labelsHidden().toggleStyle(.switch).controlSize(.small)"
+    },
+    {
+      "file": "Sources/Capture/HelpView.swift",
+      "line": 106,
+      "control": "TextField",
+      "recipe": "field/shared-style",
+      "declaration": "TextField(\"搜索功能或快捷键\", text: $query).textFieldStyle(CaptureFieldStyle(trailingInset: 28))"
+    },
+    {
+      "file": "Sources/Capture/HelpView.swift",
+      "line": 110,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { query = \"\" } label: {"
+    },
+    {
+      "file": "Sources/Capture/HelpView.swift",
+      "line": 117,
+      "control": "CaptureSegments",
+      "recipe": "segments",
+      "declaration": "CaptureSegments(\"帮助主题\", selection: $topic, options: GuideTopic.allCases.map { ($0, $0.rawValue) })"
+    },
+    {
+      "file": "Sources/Capture/HelpView.swift",
+      "line": 122,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"返回\" + topic.rawValue) { query = \"\" }"
+    },
+    {
+      "file": "Sources/Capture/InkAppearancePanel.swift",
+      "line": 19,
+      "control": "CaptureNativeSlider",
+      "recipe": "slider",
+      "declaration": "final class InkWidthSlider: CaptureNativeSlider {"
+    },
+    {
+      "file": "Sources/Capture/InkAppearancePanel.swift",
+      "line": 44,
+      "control": "CapturePanelButton",
+      "recipe": "button/primary-or-secondary",
+      "declaration": "let chip = CapturePanelButton(caption: \"\", target: nil, action: nil)"
+    },
+    {
+      "file": "Sources/Capture/InkAppearancePanel.swift",
+      "line": 46,
+      "control": "CapturePanelField",
+      "recipe": "field/native-editor",
+      "declaration": "let hex = CapturePanelField(input: \"\")"
+    },
+    {
+      "file": "Sources/Capture/InkAppearancePanel.swift",
+      "line": 49,
+      "control": "CapturePanelButton",
+      "recipe": "button/primary-or-secondary",
+      "declaration": "let apply = CapturePanelButton(caption: \"应用\", target: nil, action: nil)"
+    },
+    {
+      "file": "Sources/Capture/InkAppearancePanel.swift",
+      "line": 50,
+      "control": "CapturePanelButton",
+      "recipe": "button/primary-or-secondary",
+      "declaration": "let close = CapturePanelButton("
+    },
+    {
+      "file": "Sources/Capture/InkAppearancePanel.swift",
+      "line": 93,
+      "control": "CapturePanelButton",
+      "recipe": "button/primary-or-secondary",
+      "declaration": "let b = CapturePanelButton(caption: \"\", target: self, action: #selector(pick(_:)))"
+    },
+    {
+      "file": "Sources/Capture/InkAppearancePanel.swift",
+      "line": 117,
+      "control": "CapturePanelButton",
+      "recipe": "button/primary-or-secondary",
+      "declaration": "let b = CapturePanelButton(caption: \"\", target: self, action: #selector(pickWidth(_:)))"
+    },
+    {
+      "file": "Sources/Capture/InkAppearancePanel.swift",
+      "line": 453,
+      "control": "CapturePanelButton",
+      "recipe": "button/primary-or-secondary",
+      "declaration": "let reverse = CapturePanelButton(caption:\"反向\",target:nil,action:nil)"
+    },
+    {
+      "file": "Sources/Capture/InkAppearancePanel.swift",
+      "line": 454,
+      "control": "CapturePanelButton",
+      "recipe": "button/primary-or-secondary",
+      "declaration": "let duplicate = CapturePanelButton(caption:\"创建副本\",target:nil,action:nil)"
+    },
+    {
+      "file": "Sources/Capture/InkAppearancePanel.swift",
+      "line": 455,
+      "control": "CapturePanelButton",
+      "recipe": "button/primary-or-secondary",
+      "declaration": "let delete = CapturePanelButton(caption:\"删除\",target:nil,action:nil)"
+    },
+    {
+      "file": "Sources/Capture/InkAppearancePanel.swift",
+      "line": 474,
+      "control": "CapturePanelButton",
+      "recipe": "button/primary-or-secondary",
+      "declaration": "let b=CapturePanelButton(caption:\"\",target:self,action:#selector(apply(_:)))"
+    },
+    {
+      "file": "Sources/Capture/InkModeStrip.swift",
+      "line": 44,
+      "control": "CapturePanelButton",
+      "recipe": "button/primary-or-secondary",
+      "declaration": "let b = CapturePanelButton(caption:\"\", target:self, action:#selector(choose(_:)))"
+    },
+    {
+      "file": "Sources/Capture/LibraryViews.swift",
+      "line": 37,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"放大\") { zoom(1.2) }"
+    },
+    {
+      "file": "Sources/Capture/LibraryViews.swift",
+      "line": 38,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"缩小\") { zoom(1 / 1.2) }"
+    },
+    {
+      "file": "Sources/Capture/LibraryViews.swift",
+      "line": 39,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"还原尺寸\") { zoom(0) }"
+    },
+    {
+      "file": "Sources/Capture/LibraryViews.swift",
+      "line": 43,
+      "control": "CaptureSlider",
+      "recipe": "slider",
+      "declaration": "CaptureSlider(value: $opacity, in: 0.2...1)"
+    },
+    {
+      "file": "Sources/Capture/LibraryViews.swift",
+      "line": 46,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(action: copyImage) {"
+    },
+    {
+      "file": "Sources/Capture/LibraryViews.swift",
+      "line": 55,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(action: clickThrough) {"
+    },
+    {
+      "file": "Sources/Capture/LibraryViews.swift",
+      "line": 58,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(action: close) {"
+    },
+    {
+      "file": "Sources/Capture/LibraryViews.swift",
+      "line": 158,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"管理录屏\") { app.showRecordingSettings(recent: true) }.disabled(!app.canStartCapture)"
+    },
+    {
+      "file": "Sources/Capture/LibraryViews.swift",
+      "line": 161,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { app.joinRecent(orderedDocuments) } label: {"
+    },
+    {
+      "file": "Sources/Capture/LibraryViews.swift",
+      "line": 174,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"取消选择\") { selection.removeAll() }"
+    },
+    {
+      "file": "Sources/Capture/LibraryViews.swift",
+      "line": 176,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"清空…\") { confirmingClear = true }"
+    },
+    {
+      "file": "Sources/Capture/LibraryViews.swift",
+      "line": 181,
+      "control": "CaptureSegments",
+      "recipe": "segments",
+      "declaration": "CaptureSegments(\"来源\", selection: $tab, options: LibraryTab.allCases.map { ($0, $0.rawValue) })"
+    },
+    {
+      "file": "Sources/Capture/LibraryViews.swift",
+      "line": 183,
+      "control": "TextField",
+      "recipe": "field/shared-style",
+      "declaration": "TextField(tab.isMedia ? \"搜索日期或画质\" : \"搜索名称\", text: $search).textFieldStyle(CaptureFieldStyle())"
+    },
+    {
+      "file": "Sources/Capture/LibraryViews.swift",
+      "line": 184,
+      "control": "Toggle",
+      "recipe": "toggle/system",
+      "declaration": "Toggle(isOn: $favoritesOnly) {"
+    },
+    {
+      "file": "Sources/Capture/LibraryViews.swift",
+      "line": 228,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"确认清空\",role:.destructive) { if saved { library.clear() } else { app.clearRecent() } }"
+    },
+    {
+      "file": "Sources/Capture/LibraryViews.swift",
+      "line": 229,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"取消\",role:.cancel) {}"
+    },
+    {
+      "file": "Sources/Capture/LibraryViews.swift",
+      "line": 238,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "if !search.isEmpty || favoritesOnly { Button(\"清除筛选\") { search = \"\"; favoritesOnly = false } }"
+    },
+    {
+      "file": "Sources/Capture/LibraryViews.swift",
+      "line": 239,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "else if tab.isMedia { Button(\"录屏设置\") { app.showRecordingSettings() }.disabled(!app.canStartCapture) }"
+    },
+    {
+      "file": "Sources/Capture/LibraryViews.swift",
+      "line": 242,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"打开设置\") { app.showSettings() }"
+    },
+    {
+      "file": "Sources/Capture/LibraryViews.swift",
+      "line": 244,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "else { Button(\"区域截图\") { app.beginCapture() }.buttonStyle(CaptureActionStyle(primary: true)).disabled(!app.canStartCapture) }"
+    },
+    {
+      "file": "Sources/Capture/LibraryViews.swift",
+      "line": 261,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(entry.completed ? \"预览\" : \"重试导出\") {"
+    },
+    {
+      "file": "Sources/Capture/LibraryViews.swift",
+      "line": 281,
+      "control": "Toggle",
+      "recipe": "toggle/system",
+      "declaration": "Toggle(isOn: selected) {"
+    },
+    {
+      "file": "Sources/Capture/LibraryViews.swift",
+      "line": 310,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(action: toggleFavorite) {"
+    },
+    {
+      "file": "Sources/Capture/LibraryViews.swift",
+      "line": 340,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(app.existingDocument(entry.id)?.privacyReviewed == true ? \"编辑副本\" : \"继续编辑\") { app.openLibrary(entry.id) }"
+    },
+    {
+      "file": "Sources/Capture/LibraryViews.swift",
+      "line": 341,
+      "control": "Menu",
+      "recipe": "menu/system-tracking",
+      "declaration": "Menu {"
+    },
+    {
+      "file": "Sources/Capture/LibraryViews.swift",
+      "line": 342,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"重命名…\") {"
+    },
+    {
+      "file": "Sources/Capture/LibraryViews.swift",
+      "line": 344,
+      "control": "CapturePanelField",
+      "recipe": "field/native-editor",
+      "declaration": "let field = CapturePanelField(input:entry.name); field.frame = CGRect(x:0,y:0,width:280,height:24); alert.accessoryView = field; alert.window.initialFirstResponder = field"
+    },
+    {
+      "file": "Sources/Capture/LibraryViews.swift",
+      "line": 353,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"从历史移除\",role:.destructive) { library.remove(entry.id) }"
+    },
+    {
+      "file": "Sources/Capture/LibraryViews.swift",
+      "line": 385,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"编辑\") { app.showEditor(document) }"
+    },
+    {
+      "file": "Sources/Capture/LibraryViews.swift",
+      "line": 386,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { Task { await app.copy(document) } } label: { Image(systemName: \"doc.on.doc\").frame(width: 12) }.help(\"复制\").disabled(app.copying).accessibilityLabel(\"复制这张截图\")"
+    },
+    {
+      "file": "Sources/Capture/LibraryViews.swift",
+      "line": 387,
+      "control": "Menu",
+      "recipe": "menu/system-tracking",
+      "declaration": "Menu {"
+    },
+    {
+      "file": "Sources/Capture/LibraryViews.swift",
+      "line": 388,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"置顶参考\") { app.pin(document) }.disabled(app.pinning)"
+    },
+    {
+      "file": "Sources/Capture/LibraryViews.swift",
+      "line": 389,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"提取文字\") { app.recognize(document) }"
+    },
+    {
+      "file": "Sources/Capture/LibraryViews.swift",
+      "line": 390,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"重命名…\") { app.renameDocument(document) }"
+    },
+    {
+      "file": "Sources/Capture/LibraryViews.swift",
+      "line": 391,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"保存项目…\") { app.saveProject(document) }"
+    },
+    {
+      "file": "Sources/Capture/LibraryViews.swift",
+      "line": 392,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"保存…\") { app.save(document) }"
+    },
+    {
+      "file": "Sources/Capture/LibraryViews.swift",
+      "line": 395,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"复制原始截图（不含编辑）\") { Task { await app.copy(document, originalOnly: true) } }"
+    },
+    {
+      "file": "Sources/Capture/LibraryViews.swift",
+      "line": 397,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"移除\", role: .destructive) { app.removeRecent(document) }"
+    },
+    {
+      "file": "Sources/Capture/LoginItemController.swift",
+      "line": 92,
+      "control": "Toggle",
+      "recipe": "toggle/system",
+      "declaration": "Toggle(\"登录时启动\", isOn: Binding(get: { controller.status.requested }, set: { enabled in"
+    },
+    {
+      "file": "Sources/Capture/LoginItemController.swift",
+      "line": 109,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"打开系统登录项\") { controller.openSettings() }"
+    },
+    {
+      "file": "Sources/Capture/LoginItemController.swift",
+      "line": 110,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"刷新状态\") { controller.refresh() }.disabled(controller.isUpdating)"
+    },
+    {
+      "file": "Sources/Capture/MenuView.swift",
+      "line": 28,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { app.showWelcome() } label: { StudioLabel(\"允许屏幕录制\", systemImage: \"lock.shield\") }"
+    },
+    {
+      "file": "Sources/Capture/MenuView.swift",
+      "line": 33,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"重试\") { store.persist() }.fixedSize()"
+    },
+    {
+      "file": "Sources/Capture/MenuView.swift",
+      "line": 52,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { NSApplication.shared.terminate(nil) } label: {"
+    },
+    {
+      "file": "Sources/Capture/MenuView.swift",
+      "line": 64,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button {"
+    },
+    {
+      "file": "Sources/Capture/MenuView.swift",
+      "line": 79,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "if app.isScrolling { Button(\"取消长截图，不复制\") { app.cancelCapture() } }"
+    },
+    {
+      "file": "Sources/Capture/MenuView.swift",
+      "line": 81,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { app.beginCapture(.window) } label: { StudioLabel(\"窗口\", systemImage: \"macwindow\").frame(maxWidth: .infinity) }"
+    },
+    {
+      "file": "Sources/Capture/MenuView.swift",
+      "line": 82,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { app.beginCapture(.fullScreen) } label: { StudioLabel(\"全屏\", systemImage: \"display\").frame(maxWidth: .infinity) }"
+    },
+    {
+      "file": "Sources/Capture/MenuView.swift",
+      "line": 83,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { app.beginCapture(.scrolling) } label: { StudioLabel(\"长截图\", systemImage: \"scroll\").frame(maxWidth: .infinity) }"
+    },
+    {
+      "file": "Sources/Capture/MenuView.swift",
+      "line": 87,
+      "control": "Menu",
+      "recipe": "menu/system-tracking",
+      "declaration": "Menu {"
+    },
+    {
+      "file": "Sources/Capture/MenuView.swift",
+      "line": 88,
+      "control": "Picker",
+      "recipe": "choice/system-menu-radio",
+      "declaration": "Picker(\"截图倒计时\", selection: Binding(get: { store.preferences.captureOptions?.delay ?? 0 }, set: { value in"
+    },
+    {
+      "file": "Sources/Capture/MenuView.swift",
+      "line": 91,
+      "control": "Toggle",
+      "recipe": "toggle/system",
+      "declaration": "Toggle(\"包含鼠标指针\", isOn: Binding(get: { store.preferences.captureOptions?.includeCursor ?? false }, set: { value in"
+    },
+    {
+      "file": "Sources/Capture/MenuView.swift",
+      "line": 94,
+      "control": "Toggle",
+      "recipe": "toggle/system",
+      "declaration": "Toggle(\"新截图复制前检查隐私\", isOn: Binding(get: { store.preferences.captureOptions?.reviewPrivacy ?? false }, set: { value in"
+    },
+    {
+      "file": "Sources/Capture/MenuView.swift",
+      "line": 97,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"重复上次区域\") { app.beginCapture(.previous) }.disabled(!app.canRepeatCapture)"
+    },
+    {
+      "file": "Sources/Capture/MenuView.swift",
+      "line": 114,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { app.showRecording() } label: {"
+    },
+    {
+      "file": "Sources/Capture/MenuView.swift",
+      "line": 119,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(app.recording.phase == .paused ? \"继续\" : \"暂停\") { app.recording.togglePause() }"
+    },
+    {
+      "file": "Sources/Capture/MenuView.swift",
+      "line": 120,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"停止\") { Task { await app.recording.finish() } }"
+    },
+    {
+      "file": "Sources/Capture/MenuView.swift",
+      "line": 127,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { app.showRecording(format) } label: {"
+    },
+    {
+      "file": "Sources/Capture/MenuView.swift",
+      "line": 137,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { app.showRecordingSettings() } label: {"
+    },
+    {
+      "file": "Sources/Capture/MenuView.swift",
+      "line": 149,
+      "control": "Toggle",
+      "recipe": "toggle/system",
+      "declaration": "Toggle(\"自动美化\", isOn: Binding(get: { store.preferences.automaticStyle },"
+    },
+    {
+      "file": "Sources/Capture/MenuView.swift",
+      "line": 155,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"预设库\") { app.showPresets() }.fixedSize()"
+    },
+    {
+      "file": "Sources/Capture/MenuView.swift",
+      "line": 163,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(action: action) { Image(systemName: symbol).font(.system(size: 14)).frame(width: 28, height: 28) }"
+    },
+    {
+      "file": "Sources/Capture/MenuView.swift",
+      "line": 168,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(action: action) {"
+    },
+    {
+      "file": "Sources/Capture/MenuView.swift",
+      "line": 194,
+      "control": "CaptureSegments",
+      "recipe": "segments",
+      "declaration": "CaptureSegments(\"选区确认方式\", selection: Binding("
+    },
+    {
+      "file": "Sources/Capture/MenuView.swift",
+      "line": 211,
+      "control": "CapturePopup",
+      "recipe": "choice/native-menu",
+      "declaration": "func makeNSView(context: Context) -> CapturePopup {"
+    },
+    {
+      "file": "Sources/Capture/MenuView.swift",
+      "line": 212,
+      "control": "CapturePopup",
+      "recipe": "choice/native-menu",
+      "declaration": "let popup = CapturePopup(frame: .zero, pullsDown: false)"
+    },
+    {
+      "file": "Sources/Capture/PinController.swift",
+      "line": 107,
+      "control": "Menu",
+      "recipe": "menu/system-tracking",
+      "declaration": "Menu {"
+    },
+    {
+      "file": "Sources/Capture/PinController.swift",
+      "line": 109,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"显示隐藏的 \\(pins.hiddenCount) 张\") { pins.revealHidden() }"
+    },
+    {
+      "file": "Sources/Capture/PinController.swift",
+      "line": 112,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"暂时隐藏全部\") { pins.hideAll() }"
+    },
+    {
+      "file": "Sources/Capture/PinController.swift",
+      "line": 114,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"恢复全部交互\") { pins.restoreInteraction() }.disabled(pins.allInteractive)"
+    },
+    {
+      "file": "Sources/Capture/PinController.swift",
+      "line": 116,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"关闭全部\") { pins.closeAll() }"
+    },
+    {
+      "file": "Sources/Capture/PixelPreview.swift",
+      "line": 63,
+      "control": "NSButton",
+      "recipe": "toggle-or-color-chip/native",
+      "declaration": "func makeNSView(context: Context) -> NSButton {"
+    },
+    {
+      "file": "Sources/Capture/PixelPreview.swift",
+      "line": 64,
+      "control": "CapturePanelButton",
+      "recipe": "button/primary-or-secondary",
+      "declaration": "let button = CapturePanelButton(symbol:NSImage(systemSymbolName:\"square.and.arrow.up\",accessibilityDescription:\"分享当前成品\")!,target:context.coordinator,action:#selector(Coordinator.share(_:)))"
+    },
+    {
+      "file": "Sources/Capture/PresetsView.swift",
+      "line": 31,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { app.importPresets() } label: {"
+    },
+    {
+      "file": "Sources/Capture/PresetsView.swift",
+      "line": 34,
+      "control": "Menu",
+      "recipe": "menu/system-tracking",
+      "declaration": "Menu {"
+    },
+    {
+      "file": "Sources/Capture/PresetsView.swift",
+      "line": 35,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"当前预设…\") { app.exportPresets([selected]) }"
+    },
+    {
+      "file": "Sources/Capture/PresetsView.swift",
+      "line": 36,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"全部自定义预设…\") { app.exportPresets(store.preferences.customPresets) }"
+    },
+    {
+      "file": "Sources/Capture/PresetsView.swift",
+      "line": 49,
+      "control": "TextField",
+      "recipe": "field/shared-style",
+      "declaration": "TextField(\"搜索预设\", text: $search)"
+    },
+    {
+      "file": "Sources/Capture/PresetsView.swift",
+      "line": 58,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"清除搜索\") { search = \"\" }"
+    },
+    {
+      "file": "Sources/Capture/PresetsView.swift",
+      "line": 80,
+      "control": "Menu",
+      "recipe": "menu/system-tracking",
+      "declaration": "Menu {"
+    },
+    {
+      "file": "Sources/Capture/PresetsView.swift",
+      "line": 82,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"仅本图应用\") {"
+    },
+    {
+      "file": "Sources/Capture/PresetsView.swift",
+      "line": 87,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"复制为新预设…\") { namePreset(selected, duplicate: true) }"
+    },
+    {
+      "file": "Sources/Capture/PresetsView.swift",
+      "line": 89,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"重命名…\") { namePreset(selected, duplicate: false) }"
+    },
+    {
+      "file": "Sources/Capture/PresetsView.swift",
+      "line": 90,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "if document != nil { Button(\"用当前图片的样式更新…\") { pendingUpdate = selected; showingUpdate = true } }"
+    },
+    {
+      "file": "Sources/Capture/PresetsView.swift",
+      "line": 91,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"删除…\", role: .destructive) { pendingDelete = selected; showingDelete = true }"
+    },
+    {
+      "file": "Sources/Capture/PresetsView.swift",
+      "line": 108,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button {"
+    },
+    {
+      "file": "Sources/Capture/PresetsView.swift",
+      "line": 117,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"应用到当前图片\") {"
+    },
+    {
+      "file": "Sources/Capture/PresetsView.swift",
+      "line": 127,
+      "control": "Toggle",
+      "recipe": "toggle/system",
+      "declaration": "Toggle(\"新截图自动美化\", isOn: Binding(get: { store.preferences.automaticStyle }, set: { value in store.update { $0.automaticStyle = value }; message = \"\" }))"
+    },
+    {
+      "file": "Sources/Capture/PresetsView.swift",
+      "line": 146,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"删除「\\(preset.name)」\", role: .destructive) { store.deletePreset(preset.id); pendingDelete = nil; message = \"已删除「\\(preset.name)」\" }"
+    },
+    {
+      "file": "Sources/Capture/PresetsView.swift",
+      "line": 147,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"取消\", role: .cancel) { pendingDelete = nil }"
+    },
+    {
+      "file": "Sources/Capture/PresetsView.swift",
+      "line": 154,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"更新「\\(preset.name)」\") { if let document { store.updatePreset(preset.id, style: document.style); message = \"已更新「\\(preset.name)」\" }; pendingUpdate = nil }"
+    },
+    {
+      "file": "Sources/Capture/PresetsView.swift",
+      "line": 155,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"取消\", role: .cancel) { pendingUpdate = nil }"
+    },
+    {
+      "file": "Sources/Capture/PresetsView.swift",
+      "line": 159,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { app.showStyleEditor(style: selected.style) } label: {"
+    },
+    {
+      "file": "Sources/Capture/PresetsView.swift",
+      "line": 172,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { selectedID = preset.id; message = \"\" } label: {"
+    },
+    {
+      "file": "Sources/Capture/PresetsView.swift",
+      "line": 189,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"设为截图默认\") { store.setDefaultPreset(preset.id) }"
+    },
+    {
+      "file": "Sources/Capture/PresetsView.swift",
+      "line": 190,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"复制为新预设…\") { namePreset(preset, duplicate: true) }"
+    },
+    {
+      "file": "Sources/Capture/PresetsView.swift",
+      "line": 192,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"重命名…\") { namePreset(preset, duplicate: false) }"
+    },
+    {
+      "file": "Sources/Capture/PresetsView.swift",
+      "line": 193,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "if document != nil { Button(\"用当前图片的样式更新…\") { pendingUpdate = preset; showingUpdate = true } }"
+    },
+    {
+      "file": "Sources/Capture/PresetsView.swift",
+      "line": 195,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"删除…\", role: .destructive) { pendingDelete = preset; showingDelete = true }"
+    },
+    {
+      "file": "Sources/Capture/PresetsView.swift",
+      "line": 209,
+      "control": "CapturePanelField",
+      "recipe": "field/native-editor",
+      "declaration": "let field = CapturePanelField(input: suggestion); field.frame = CGRect(x: 0, y: 0, width: 260, height: 24)"
+    },
+    {
+      "file": "Sources/Capture/PrivacyReview.swift",
+      "line": 159,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { model.undoMask() } label: {"
+    },
+    {
+      "file": "Sources/Capture/PrivacyReview.swift",
+      "line": 163,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { model.drawing.toggle() } label: {"
+    },
+    {
+      "file": "Sources/Capture/PrivacyReview.swift",
+      "line": 191,
+      "control": "Toggle",
+      "recipe": "toggle/system",
+      "declaration": "Toggle(\"将模糊和像素化改为实心遮挡\", isOn:$model.strengthen)"
+    },
+    {
+      "file": "Sources/Capture/PrivacyReview.swift",
+      "line": 200,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"返回检查\") { model.revise() }"
+    },
+    {
+      "file": "Sources/Capture/PrivacyReview.swift",
+      "line": 206,
+      "control": "Toggle",
+      "recipe": "toggle/system",
+      "declaration": "Toggle(isOn: Binding(get: { model.marked.contains(line.id) }, set: { _ in model.toggle(line) })) {"
+    },
+    {
+      "file": "Sources/Capture/PrivacyReview.swift",
+      "line": 230,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"取消\") { model.cancel() }.keyboardShortcut(.cancelAction)"
+    },
+    {
+      "file": "Sources/Capture/PrivacyReview.swift",
+      "line": 231,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "if model.stage == .failed { Button(\"重试\") { model.scan() }.keyboardShortcut(.defaultAction) }"
+    },
+    {
+      "file": "Sources/Capture/PrivacyReview.swift",
+      "line": 233,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(model.stage == .confirmOmissions ? \"仍然复制\" : (model.marked.isEmpty && model.manual.isEmpty ? \"复制\" : \"遮挡并复制\")) {"
+    },
+    {
+      "file": "Sources/Capture/ProjectActions.swift",
+      "line": 94,
+      "control": "CapturePanelField",
+      "recipe": "field/native-editor",
+      "declaration": "let field = CapturePanelField(input: document.filename); field.frame = CGRect(x: 0, y: 0, width: 300, height: 24)"
+    },
+    {
+      "file": "Sources/Capture/RecordingClipView.swift",
+      "line": 113,
+      "control": "CaptureSegments",
+      "recipe": "segments",
+      "declaration": "CaptureSegments(\"副本格式\", selection: $clip.format, options: [(.mp4, \"MP4\"), (.gif, \"GIF\")])"
+    },
+    {
+      "file": "Sources/Capture/RecordingClipView.swift",
+      "line": 141,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button {"
+    },
+    {
+      "file": "Sources/Capture/RecordingClipView.swift",
+      "line": 148,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"重置\") {"
+    },
+    {
+      "file": "Sources/Capture/RecordingClipView.swift",
+      "line": 155,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"取选段前 15 秒\") {"
+    },
+    {
+      "file": "Sources/Capture/RecordingClipView.swift",
+      "line": 162,
+      "control": "CaptureChoice",
+      "recipe": "choice/native-menu",
+      "declaration": "CaptureChoice("
+    },
+    {
+      "file": "Sources/Capture/RecordingClipView.swift",
+      "line": 173,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(controller.fileBusy ? \"取消生成\" : \"返回原片\") {"
+    },
+    {
+      "file": "Sources/Capture/RecordingClipView.swift",
+      "line": 185,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(clip.format == .gif ? \"生成 GIF\" : \"生成 MP4 副本\") {"
+    },
+    {
+      "file": "Sources/Capture/RecordingClipView.swift",
+      "line": 214,
+      "control": "CaptureSlider",
+      "recipe": "slider",
+      "declaration": "CaptureSlider(value: value, in: 0...clip.duration)"
+    },
+    {
+      "file": "Sources/Capture/RecordingClipView.swift",
+      "line": 216,
+      "control": "Stepper",
+      "recipe": "stepper/system",
+      "declaration": "Stepper("
+    },
+    {
+      "file": "Sources/Capture/RecordingDemo.swift",
+      "line": 356,
+      "control": "Menu",
+      "recipe": "menu/system-tracking",
+      "declaration": "Menu {"
+    },
+    {
+      "file": "Sources/Capture/RecordingDemo.swift",
+      "line": 358,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button {"
+    },
+    {
+      "file": "Sources/Capture/RecordingDemo.swift",
+      "line": 363,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button {"
+    },
+    {
+      "file": "Sources/Capture/RecordingDemo.swift",
+      "line": 368,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"清除当前提示\") { demo.clear() }.disabled(!demo.showing)"
+    },
+    {
+      "file": "Sources/Capture/RecordingDemo.swift",
+      "line": 372,
+      "control": "Toggle",
+      "recipe": "toggle/system",
+      "declaration": "Toggle(\"点击波纹\", isOn: Binding(get: { demo.clicks }, set: demo.chooseClicks))"
+    },
+    {
+      "file": "Sources/Capture/RecordingDemo.swift",
+      "line": 373,
+      "control": "Toggle",
+      "recipe": "toggle/system",
+      "declaration": "Toggle(\"组合键提示\", isOn: Binding(get: { demo.shortcuts }, set: demo.chooseShortcuts))"
+    },
+    {
+      "file": "Sources/Capture/RecordingDemo.swift",
+      "line": 376,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "if live && demo.enabled { Button(\"停止操作提示\") { demo.endHints() } }"
+    },
+    {
+      "file": "Sources/Capture/RecordingDemo.swift",
+      "line": 409,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button {"
+    },
+    {
+      "file": "Sources/Capture/RecordingGIFPlayer.swift",
+      "line": 167,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button {"
+    },
+    {
+      "file": "Sources/Capture/RecordingMeters.swift",
+      "line": 68,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "return Button {"
+    },
+    {
+      "file": "Sources/Capture/RecordingQuickControls.swift",
+      "line": 9,
+      "control": "CaptureSegments",
+      "recipe": "segments",
+      "declaration": "CaptureSegments("
+    },
+    {
+      "file": "Sources/Capture/RecordingQuickControls.swift",
+      "line": 38,
+      "control": "CaptureChoice",
+      "recipe": "choice/native-menu",
+      "declaration": "CaptureChoice("
+    },
+    {
+      "file": "Sources/Capture/RecordingQuickControls.swift",
+      "line": 51,
+      "control": "CaptureSegments",
+      "recipe": "segments",
+      "declaration": "CaptureSegments("
+    },
+    {
+      "file": "Sources/Capture/RecordingQuickControls.swift",
+      "line": 65,
+      "control": "CaptureChoice",
+      "recipe": "choice/native-menu",
+      "declaration": "CaptureChoice("
+    },
+    {
+      "file": "Sources/Capture/RecordingQuickControls.swift",
+      "line": 71,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button {"
+    },
+    {
+      "file": "Sources/Capture/RecordingQuickControls.swift",
+      "line": 87,
+      "control": "CaptureSlider",
+      "recipe": "slider",
+      "declaration": "CaptureSlider(value: $value, in: 0...1)"
+    },
+    {
+      "file": "Sources/Capture/RecordingQuickControls.swift",
+      "line": 105,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"屏幕权限设置\") { controller.store.openPermissionSettings() }"
+    },
+    {
+      "file": "Sources/Capture/RecordingQuickControls.swift",
+      "line": 107,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"麦克风权限设置\") {"
+    },
+    {
+      "file": "Sources/Capture/RecordingQuickControls.swift",
+      "line": 131,
+      "control": "CaptureSegments",
+      "recipe": "segments",
+      "declaration": "CaptureSegments("
+    },
+    {
+      "file": "Sources/Capture/RecordingQuickControls.swift",
+      "line": 138,
+      "control": "CaptureSegments",
+      "recipe": "segments",
+      "declaration": "CaptureSegments("
+    },
+    {
+      "file": "Sources/Capture/RecordingQuickControls.swift",
+      "line": 165,
+      "control": "CaptureChoice",
+      "recipe": "choice/native-menu",
+      "declaration": "CaptureChoice("
+    },
+    {
+      "file": "Sources/Capture/RecordingQuickControls.swift",
+      "line": 169,
+      "control": "CaptureChoice",
+      "recipe": "choice/native-menu",
+      "declaration": "CaptureChoice("
+    },
+    {
+      "file": "Sources/Capture/RecordingQuickControls.swift",
+      "line": 175,
+      "control": "CaptureChoice",
+      "recipe": "choice/native-menu",
+      "declaration": "CaptureChoice("
+    },
+    {
+      "file": "Sources/Capture/RecordingQuickControls.swift",
+      "line": 181,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"返回截图\") { controller.cancelPreparation() }"
+    },
+    {
+      "file": "Sources/Capture/RecordingQuickControls.swift",
+      "line": 188,
+      "control": "Toggle",
+      "recipe": "toggle/system",
+      "declaration": "Toggle(\"包含鼠标指针\", isOn: controller.optionBinding(\\.includeCursor))"
+    },
+    {
+      "file": "Sources/Capture/RecordingQuickControls.swift",
+      "line": 223,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button {"
+    },
+    {
+      "file": "Sources/Capture/RecordingQuickControls.swift",
+      "line": 235,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button {"
+    },
+    {
+      "file": "Sources/Capture/RecordingQuickControls.swift",
+      "line": 253,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button {"
+    },
+    {
+      "file": "Sources/Capture/RecordingQuickControls.swift",
+      "line": 264,
+      "control": "Toggle",
+      "recipe": "toggle/system",
+      "declaration": "Toggle(isOn: enabled) {"
+    },
+    {
+      "file": "Sources/Capture/RecordingQuickControls.swift",
+      "line": 313,
+      "control": "CaptureSegments",
+      "recipe": "segments",
+      "declaration": "CaptureSegments("
+    },
+    {
+      "file": "Sources/Capture/RecordingViews.swift",
+      "line": 57,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button {"
+    },
+    {
+      "file": "Sources/Capture/RecordingViews.swift",
+      "line": 71,
+      "control": "CaptureSegments",
+      "recipe": "segments",
+      "declaration": "CaptureSegments("
+    },
+    {
+      "file": "Sources/Capture/RecordingViews.swift",
+      "line": 83,
+      "control": "CaptureSegments",
+      "recipe": "segments",
+      "declaration": "CaptureSegments("
+    },
+    {
+      "file": "Sources/Capture/RecordingViews.swift",
+      "line": 91,
+      "control": "Toggle",
+      "recipe": "toggle/system",
+      "declaration": "Toggle(\"包含鼠标指针\", isOn: controller.optionBinding(\\.includeCursor))"
+    },
+    {
+      "file": "Sources/Capture/RecordingViews.swift",
+      "line": 102,
+      "control": "CaptureChoice",
+      "recipe": "choice/native-menu",
+      "declaration": "CaptureChoice("
+    },
+    {
+      "file": "Sources/Capture/RecordingViews.swift",
+      "line": 105,
+      "control": "CaptureChoice",
+      "recipe": "choice/native-menu",
+      "declaration": "CaptureChoice("
+    },
+    {
+      "file": "Sources/Capture/RecordingViews.swift",
+      "line": 173,
+      "control": "Toggle",
+      "recipe": "toggle/system",
+      "declaration": "Toggle(title, isOn: enabled).labelsHidden().toggleStyle(.switch).controlSize(.small)"
+    },
+    {
+      "file": "Sources/Capture/RecordingViews.swift",
+      "line": 218,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(entry.completed ? \"预览\" : \"重试导出\") {"
+    },
+    {
+      "file": "Sources/Capture/RecordingViews.swift",
+      "line": 221,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button {"
+    },
+    {
+      "file": "Sources/Capture/RecordingViews.swift",
+      "line": 245,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(controller.isBusy ? \"取消准备\" : \"关闭\") {"
+    },
+    {
+      "file": "Sources/Capture/RecordingViews.swift",
+      "line": 253,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button {"
+    },
+    {
+      "file": "Sources/Capture/RecordingViews.swift",
+      "line": 259,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button {"
+    },
+    {
+      "file": "Sources/Capture/RecordingViews.swift",
+      "line": 331,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button {"
+    },
+    {
+      "file": "Sources/Capture/RecordingViews.swift",
+      "line": 337,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button {"
+    },
+    {
+      "file": "Sources/Capture/RecordingViews.swift",
+      "line": 346,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button {"
+    },
+    {
+      "file": "Sources/Capture/RecordingViews.swift",
+      "line": 351,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button {"
+    },
+    {
+      "file": "Sources/Capture/RecordingViews.swift",
+      "line": 431,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button {"
+    },
+    {
+      "file": "Sources/Capture/RecordingViews.swift",
+      "line": 438,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button {"
+    },
+    {
+      "file": "Sources/Capture/RecordingViews.swift",
+      "line": 453,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button {"
+    },
+    {
+      "file": "Sources/Capture/RecordingViews.swift",
+      "line": 458,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button {"
+    },
+    {
+      "file": "Sources/Capture/RecordingViews.swift",
+      "line": 464,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button {"
+    },
+    {
+      "file": "Sources/Capture/RecordingViews.swift",
+      "line": 486,
+      "control": "CapturePanelButton",
+      "recipe": "button/primary-or-secondary",
+      "declaration": "private let play = CapturePanelButton(caption: \"\", target: nil, action: nil)"
+    },
+    {
+      "file": "Sources/Capture/ScrollStudioView.swift",
+      "line": 54,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(action: controller.performAction) {"
+    },
+    {
+      "file": "Sources/Capture/ScrollStudioView.swift",
+      "line": 59,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { controller.moveInHistory(backward: true) } label: {"
+    },
+    {
+      "file": "Sources/Capture/ScrollStudioView.swift",
+      "line": 62,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { controller.moveInHistory(backward: false) } label: {"
+    },
+    {
+      "file": "Sources/Capture/ScrollStudioView.swift",
+      "line": 67,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"取消\", action: controller.cancel)"
+    },
+    {
+      "file": "Sources/Capture/ScrollStudioView.swift",
+      "line": 68,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"裁头尾\", action: controller.beginTrim).disabled(!controller.canTrim)"
+    },
+    {
+      "file": "Sources/Capture/ScrollStudioView.swift",
+      "line": 71,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(action: controller.finish) {"
+    },
+    {
+      "file": "Sources/Capture/ScrollStudioView.swift",
+      "line": 142,
+      "control": "CaptureSegments",
+      "recipe": "segments",
+      "declaration": "CaptureSegments(\"拼接方向\", selection: $edit.side, options: [(.above, \"接上方\"), (.below, \"接下方\")])"
+    },
+    {
+      "file": "Sources/Capture/ScrollStudioView.swift",
+      "line": 160,
+      "control": "CaptureSlider",
+      "recipe": "slider",
+      "declaration": "CaptureSlider(value: Binding(get: { Double(edit.rows) }, set: { edit.change(to: Int($0.rounded())) }),"
+    },
+    {
+      "file": "Sources/Capture/ScrollStudioView.swift",
+      "line": 163,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { edit.change(to: edit.rows - 1) } label: {"
+    },
+    {
+      "file": "Sources/Capture/ScrollStudioView.swift",
+      "line": 166,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { edit.change(to: edit.rows + 1) } label: {"
+    },
+    {
+      "file": "Sources/Capture/ScrollStudioView.swift",
+      "line": 174,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"取消\", action: controller.cancelCorrection).keyboardShortcut(.cancelAction)"
+    },
+    {
+      "file": "Sources/Capture/ScrollStudioView.swift",
+      "line": 176,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(action: controller.applyCorrection) {"
+    },
+    {
+      "file": "Sources/Capture/ScrollTrimView.swift",
+      "line": 47,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"返回\", action: controller.cancelTrim).keyboardShortcut(.cancelAction)"
+    },
+    {
+      "file": "Sources/Capture/ScrollTrimView.swift",
+      "line": 48,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"还原\", action: edit.reset).disabled(!edit.range.changed || edit.applying)"
+    },
+    {
+      "file": "Sources/Capture/ScrollTrimView.swift",
+      "line": 50,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(edit.applying ? \"正在处理…\" : edit.range.changed ? \"裁剪并复制\" : \"结束并复制\","
+    },
+    {
+      "file": "Sources/Capture/ScrollTrimView.swift",
+      "line": 71,
+      "control": "CaptureSlider",
+      "recipe": "slider",
+      "declaration": "CaptureSlider(value: Binding(get: { Double(count) }, set: { edit.change(side, Int($0.rounded())) }),"
+    },
+    {
+      "file": "Sources/Capture/ScrollTrimView.swift",
+      "line": 74,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { edit.change(side, count - 1) } label: { Image(systemName: \"minus\").frame(width: 12) }"
+    },
+    {
+      "file": "Sources/Capture/ScrollTrimView.swift",
+      "line": 76,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { edit.change(side, count + 1) } label: { Image(systemName: \"plus\").frame(width: 12) }"
+    },
+    {
+      "file": "Sources/Capture/ScrollingCaptureController.swift",
+      "line": 395,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"取消\", action: cancel).buttonStyle(CaptureActionStyle())"
+    },
+    {
+      "file": "Sources/Capture/SelectionController.swift",
+      "line": 288,
+      "control": "CapturePanelButton",
+      "recipe": "button/primary-or-secondary",
+      "declaration": "let button=CapturePanelButton(caption:\"正在提取文字  ·  取消 (Esc)\",target:self,action:#selector(stopOCR))"
+    },
+    {
+      "file": "Sources/Capture/SelectionController.swift",
+      "line": 471,
+      "control": "NSMenuItem",
+      "recipe": "menu/system-item",
+      "declaration": "let item=NSMenuItem(title:tool.label+\"　\"+tool.shortcut.uppercased(),action:#selector(inkCommand(_:)),keyEquivalent:\"\")"
+    },
+    {
+      "file": "Sources/Capture/SelectionController.swift",
+      "line": 506,
+      "control": "NSMenuItem",
+      "recipe": "menu/system-item",
+      "declaration": "let title = NSMenuItem(title: stagePreset == nil ? \"本次截图样式 · 不改变默认\" : \"选中预设后，下次截图沿用\", action: nil, keyEquivalent: \"\"); title.isEnabled = false; menu.addItem(title)"
+    },
+    {
+      "file": "Sources/Capture/SelectionController.swift",
+      "line": 516,
+      "control": "NSMenuItem",
+      "recipe": "menu/system-item",
+      "declaration": "let heading = NSMenuItem(title: builtIn ? \"内置预设\" : \"我的预设\", action: nil, keyEquivalent: \"\"); heading.isEnabled = false; menu.addItem(heading)"
+    },
+    {
+      "file": "Sources/Capture/SelectionController.swift",
+      "line": 524,
+      "control": "NSMenuItem",
+      "recipe": "menu/system-item",
+      "declaration": "let once = NSMenuItem(title: \"仅本次应用\", action: nil, keyEquivalent: \"\")"
+    },
+    {
+      "file": "Sources/Capture/SelectionController.swift",
+      "line": 538,
+      "control": "NSMenuItem",
+      "recipe": "menu/system-item",
+      "declaration": "private func styleItem(_ title: String, tag: Int) -> NSMenuItem {"
+    },
+    {
+      "file": "Sources/Capture/SelectionController.swift",
+      "line": 539,
+      "control": "NSMenuItem",
+      "recipe": "menu/system-item",
+      "declaration": "let item = NSMenuItem(title: title, action: #selector(selectAppearance(_:)), keyEquivalent: \"\")"
+    },
+    {
+      "file": "Sources/Capture/SelectionController.swift",
+      "line": 695,
+      "control": "CapturePanelButton",
+      "recipe": "button/primary-or-secondary",
+      "declaration": "let badge = CapturePanelButton(caption: \"\", target: self, action: #selector(editSize))"
+    },
+    {
+      "file": "Sources/Capture/SelectionController.swift",
+      "line": 1313,
+      "control": "CapturePopup",
+      "recipe": "choice/native-menu",
+      "declaration": "let styles = CapturePopup(frame: .zero, pullsDown: true)"
+    },
+    {
+      "file": "Sources/Capture/SelectionController.swift",
+      "line": 1314,
+      "control": "CapturePanelButton",
+      "recipe": "button/primary-or-secondary",
+      "declaration": "let customize = CapturePanelButton(caption: \"自定义\", target: nil, action: nil)"
+    },
+    {
+      "file": "Sources/Capture/SelectionController.swift",
+      "line": 1317,
+      "control": "CapturePanelButton",
+      "recipe": "button/primary-or-secondary",
+      "declaration": "let redraw = CapturePanelButton(caption: \"重选\", target: nil, action: nil)"
+    },
+    {
+      "file": "Sources/Capture/SelectionController.swift",
+      "line": 1318,
+      "control": "CapturePanelButton",
+      "recipe": "button/primary-or-secondary",
+      "declaration": "let cancel = CapturePanelButton(symbol: NSImage(systemSymbolName: \"xmark\", accessibilityDescription: \"取消截图\")!, target: nil, action: nil)"
+    },
+    {
+      "file": "Sources/Capture/SelectionController.swift",
+      "line": 1319,
+      "control": "CapturePanelButton",
+      "recipe": "button/primary-or-secondary",
+      "declaration": "let confirm = CapturePanelButton(caption: \"截图并复制 ↩\", target: nil, action: nil)"
+    },
+    {
+      "file": "Sources/Capture/SelectionController.swift",
+      "line": 1323,
+      "control": "CapturePanelButton",
+      "recipe": "button/primary-or-secondary",
+      "declaration": "let b=CapturePanelButton(symbol:NSImage(systemSymbolName:t.symbol,accessibilityDescription:nil)!,target:nil,action:nil)"
+    },
+    {
+      "file": "Sources/Capture/SelectionController.swift",
+      "line": 1329,
+      "control": "CapturePanelButton",
+      "recipe": "button/primary-or-secondary",
+      "declaration": "private static func inkButton(_ symbol:String,_ label:String)->CapturePanelButton {"
+    },
+    {
+      "file": "Sources/Capture/SelectionController.swift",
+      "line": 1330,
+      "control": "CapturePanelButton",
+      "recipe": "button/primary-or-secondary",
+      "declaration": "let b=CapturePanelButton(symbol:NSImage(systemSymbolName:symbol,accessibilityDescription:nil)!,target:nil,action:nil)"
+    },
+    {
+      "file": "Sources/Capture/SelectionFlow.swift",
+      "line": 12,
+      "control": "NSMenuItem",
+      "recipe": "menu/system-item",
+      "declaration": "let item = NSMenuItem(title: label, action: action, keyEquivalent: \"\")"
+    },
+    {
+      "file": "Sources/Capture/SelectionFlow.swift",
+      "line": 18,
+      "control": "NSMenuItem",
+      "recipe": "menu/system-item",
+      "declaration": "let inspect = NSMenuItem(title:\"提取文字…\", action:#selector(readText), keyEquivalent:\"\")"
+    },
+    {
+      "file": "Sources/Capture/SelectionInk.swift",
+      "line": 369,
+      "control": "NSMenuItem",
+      "recipe": "menu/system-item",
+      "declaration": "let i = NSMenuItem(title: title, action: #selector(inkCommand(_:)), keyEquivalent: \"\")"
+    },
+    {
+      "file": "Sources/Capture/SelectionInk.swift",
+      "line": 386,
+      "control": "NSMenuItem",
+      "recipe": "menu/system-item",
+      "declaration": "let styles = NSMenuItem(title:\"本次样式\",action:nil,keyEquivalent:\"\")"
+    },
+    {
+      "file": "Sources/Capture/SelectionPrecision.swift",
+      "line": 42,
+      "control": "CapturePanelField",
+      "recipe": "field/native-editor",
+      "declaration": "let w = CapturePanelField(input: \"\"), h = CapturePanelField(input: \"\")"
+    },
+    {
+      "file": "Sources/Capture/SelectionPrecision.swift",
+      "line": 42,
+      "control": "CapturePanelField",
+      "recipe": "field/native-editor",
+      "declaration": "let w = CapturePanelField(input: \"\"), h = CapturePanelField(input: \"\")"
+    },
+    {
+      "file": "Sources/Capture/SelectionPrecision.swift",
+      "line": 43,
+      "control": "CaptureNativeSegments",
+      "recipe": "segments",
+      "declaration": "let ratio = CaptureNativeSegments(items: [\"自由\",\"1:1\",\"4:3\",\"16:9\",\"9:16\"], target: nil, action: nil)"
+    },
+    {
+      "file": "Sources/Capture/SelectionPrecision.swift",
+      "line": 44,
+      "control": "NSButton",
+      "recipe": "toggle-or-color-chip/native",
+      "declaration": "let repeatSize = NSButton(checkboxWithTitle: \"下次拖选沿用此尺寸\", target: nil, action: nil)"
+    },
+    {
+      "file": "Sources/Capture/SelectionPrecision.swift",
+      "line": 46,
+      "control": "CapturePanelButton",
+      "recipe": "button/primary-or-secondary",
+      "declaration": "let fit = CapturePanelButton(caption: \"贴合内容\", target: nil, action: nil)"
+    },
+    {
+      "file": "Sources/Capture/SelectionPrecision.swift",
+      "line": 49,
+      "control": "CapturePanelButton",
+      "recipe": "button/primary-or-secondary",
+      "declaration": "let apply = CapturePanelButton(caption: \"应用\", target: nil, action: nil)"
+    },
+    {
+      "file": "Sources/Capture/SelectionPrecision.swift",
+      "line": 65,
+      "control": "CapturePanelButton",
+      "recipe": "button/primary-or-secondary",
+      "declaration": "let cancel = CapturePanelButton(caption: \"取消\", target: self, action: #selector(dismiss))"
+    },
+    {
+      "file": "Sources/Capture/SelectionPrecision.swift",
+      "line": 254,
+      "control": "CapturePanelButton",
+      "recipe": "button/primary-or-secondary",
+      "declaration": "let apply = CapturePanelButton(caption: \"采用 ↵\", target: nil, action: nil)"
+    },
+    {
+      "file": "Sources/Capture/SelectionPrecision.swift",
+      "line": 255,
+      "control": "CapturePanelButton",
+      "recipe": "button/primary-or-secondary",
+      "declaration": "let back = CapturePanelButton(caption: \"保留原框\", target: nil, action: nil)"
+    },
+    {
+      "file": "Sources/Capture/SelectionReader.swift",
+      "line": 9,
+      "control": "CapturePopup",
+      "recipe": "choice/native-menu",
+      "declaration": "let locator = CapturePopup(frame: .zero, pullsDown: false)"
+    },
+    {
+      "file": "Sources/Capture/SelectionReader.swift",
+      "line": 10,
+      "control": "CapturePanelButton",
+      "recipe": "button/primary-or-secondary",
+      "declaration": "let copyButton = CapturePanelButton(caption: \"复制文字\", target: nil, action: nil)"
+    },
+    {
+      "file": "Sources/Capture/SelectionReader.swift",
+      "line": 11,
+      "control": "CapturePanelButton",
+      "recipe": "button/primary-or-secondary",
+      "declaration": "let copyAll = CapturePanelButton(caption: \"复制全部（含码）\", target: nil, action: nil)"
+    },
+    {
+      "file": "Sources/Capture/SelectionReader.swift",
+      "line": 12,
+      "control": "CapturePanelButton",
+      "recipe": "button/primary-or-secondary",
+      "declaration": "let mask = CapturePanelButton(caption: \"实心遮挡\", target: nil, action: nil)"
+    },
+    {
+      "file": "Sources/Capture/SelectionReader.swift",
+      "line": 13,
+      "control": "CapturePanelButton",
+      "recipe": "button/primary-or-secondary",
+      "declaration": "let close = CapturePanelButton(caption: \"返回选区\", target: nil, action: nil)"
+    },
+    {
+      "file": "Sources/Capture/SelectionReader.swift",
+      "line": 279,
+      "control": "CapturePanelButton",
+      "recipe": "button/primary-or-secondary",
+      "declaration": "let action = CapturePanelButton(caption: \"复制这行\", target: nil, action: nil)"
+    },
+    {
+      "file": "Sources/Capture/SelectionStyleInspector.swift",
+      "line": 12,
+      "control": "NSButton",
+      "recipe": "toggle-or-color-chip/native",
+      "declaration": "let enabled = NSButton(checkboxWithTitle: \"应用美化\", target: nil, action: nil)"
+    },
+    {
+      "file": "Sources/Capture/SelectionStyleInspector.swift",
+      "line": 13,
+      "control": "CapturePanelButton",
+      "recipe": "button/primary-or-secondary",
+      "declaration": "let reset = CapturePanelButton(caption: \"还原\", target: nil, action: nil)"
+    },
+    {
+      "file": "Sources/Capture/SelectionStyleInspector.swift",
+      "line": 16,
+      "control": "CaptureNativeSegments",
+      "recipe": "segments",
+      "declaration": "let background = CaptureNativeSegments(items: BackgroundKind.allCases.map(\\.label), target: nil, action: nil)"
+    },
+    {
+      "file": "Sources/Capture/SelectionStyleInspector.swift",
+      "line": 17,
+      "control": "CapturePanelField",
+      "recipe": "field/native-editor",
+      "declaration": "let firstColor = CapturePanelField(frame: .zero), secondColor = CapturePanelField(frame: .zero)"
+    },
+    {
+      "file": "Sources/Capture/SelectionStyleInspector.swift",
+      "line": 17,
+      "control": "CapturePanelField",
+      "recipe": "field/native-editor",
+      "declaration": "let firstColor = CapturePanelField(frame: .zero), secondColor = CapturePanelField(frame: .zero)"
+    },
+    {
+      "file": "Sources/Capture/SelectionStyleInspector.swift",
+      "line": 18,
+      "control": "CaptureNativeSlider",
+      "recipe": "slider",
+      "declaration": "let padding = CaptureNativeSlider(settingValue: 96, minValue: 0, maxValue: 240, target: nil, action: nil)"
+    },
+    {
+      "file": "Sources/Capture/SelectionStyleInspector.swift",
+      "line": 19,
+      "control": "CaptureNativeSlider",
+      "recipe": "slider",
+      "declaration": "let radius = CaptureNativeSlider(settingValue: 16, minValue: 0, maxValue: 48, target: nil, action: nil)"
+    },
+    {
+      "file": "Sources/Capture/SelectionStyleInspector.swift",
+      "line": 20,
+      "control": "CaptureNativeSlider",
+      "recipe": "slider",
+      "declaration": "let shadowStrength = CaptureNativeSlider(settingValue: 40, minValue: 0, maxValue: 100, target: nil, action: nil)"
+    },
+    {
+      "file": "Sources/Capture/SelectionStyleInspector.swift",
+      "line": 21,
+      "control": "CaptureNativeSlider",
+      "recipe": "slider",
+      "declaration": "let angle = CaptureNativeSlider(settingValue: 135, minValue: 0, maxValue: 360, target: nil, action: nil)"
+    },
+    {
+      "file": "Sources/Capture/SelectionStyleInspector.swift",
+      "line": 22,
+      "control": "CapturePopup",
+      "recipe": "choice/native-menu",
+      "declaration": "let frameStyle = CapturePopup(frame: .zero, pullsDown: false), ratio = CapturePopup(frame: .zero, pullsDown: false)"
+    },
+    {
+      "file": "Sources/Capture/SelectionStyleInspector.swift",
+      "line": 22,
+      "control": "CapturePopup",
+      "recipe": "choice/native-menu",
+      "declaration": "let frameStyle = CapturePopup(frame: .zero, pullsDown: false), ratio = CapturePopup(frame: .zero, pullsDown: false)"
+    },
+    {
+      "file": "Sources/Capture/SelectionStyleInspector.swift",
+      "line": 23,
+      "control": "CaptureNativeSegments",
+      "recipe": "segments",
+      "declaration": "let sections = CaptureNativeSegments(items: [\"背景\", \"外观\"], target: nil, action: nil)"
+    },
+    {
+      "file": "Sources/Capture/SelectionStyleInspector.swift",
+      "line": 24,
+      "control": "NSButton",
+      "recipe": "toggle-or-color-chip/native",
+      "declaration": "let border = NSButton(checkboxWithTitle: \"细描边\", target: nil, action: nil)"
+    },
+    {
+      "file": "Sources/Capture/SelectionStyleInspector.swift",
+      "line": 25,
+      "control": "NSButton",
+      "recipe": "toggle-or-color-chip/native",
+      "declaration": "let grain = NSButton(checkboxWithTitle: \"背景颗粒\", target: nil, action: nil)"
+    },
+    {
+      "file": "Sources/Capture/SelectionStyleInspector.swift",
+      "line": 28,
+      "control": "NSButton",
+      "recipe": "toggle-or-color-chip/native",
+      "declaration": "let firstChip = NSButton(), secondChip = NSButton()"
+    },
+    {
+      "file": "Sources/Capture/SelectionStyleInspector.swift",
+      "line": 28,
+      "control": "NSButton",
+      "recipe": "toggle-or-color-chip/native",
+      "declaration": "let firstChip = NSButton(), secondChip = NSButton()"
+    },
+    {
+      "file": "Sources/Capture/SelectionStyleInspector.swift",
+      "line": 147,
+      "control": "NSMenuItem",
+      "recipe": "menu/system-item",
+      "declaration": "let item = NSMenuItem(title: name + \"  #\" + hex, action: #selector(selectColor(_:)), keyEquivalent: \"\")"
+    },
+    {
+      "file": "Sources/Capture/SelectionStyleInspector.swift",
+      "line": 156,
+      "control": "NSMenuItem",
+      "recipe": "menu/system-item",
+      "declaration": "let custom = NSMenuItem(title: \"输入其他 HEX 颜色…\", action: #selector(focusColor(_:)), keyEquivalent: \"\")"
+    },
+    {
+      "file": "Sources/Capture/SelectionTasks.swift",
+      "line": 15,
+      "control": "CapturePanelButton",
+      "recipe": "button/primary-or-secondary",
+      "declaration": "let button = CapturePanelButton(caption: task.title, target: nil, action: nil)"
+    },
+    {
+      "file": "Sources/Capture/SelectionTasks.swift",
+      "line": 26,
+      "control": "CapturePanelButton",
+      "recipe": "button/primary-or-secondary",
+      "declaration": "let back = CapturePanelButton(caption: \"返回截图\", target: nil, action: nil)"
+    },
+    {
+      "file": "Sources/Capture/SelectionTasks.swift",
+      "line": 27,
+      "control": "CapturePanelButton",
+      "recipe": "button/primary-or-secondary",
+      "declaration": "let start = CapturePanelButton(caption: \"开始长截图 ↵\", target: nil, action: nil)"
+    },
+    {
+      "file": "Sources/Capture/TextRecognition.swift",
+      "line": 105,
+      "control": "TextEditor",
+      "recipe": "text/system-editor",
+      "declaration": "TextEditor(text: $text).font(.system(size: 14)).padding(10)"
+    },
+    {
+      "file": "Sources/Capture/TextRecognition.swift",
+      "line": 121,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"遮挡这些行\") { redact(result.lines.filter(\\.isSensitive)) }"
+    },
+    {
+      "file": "Sources/Capture/TextRecognition.swift",
+      "line": 127,
+      "control": "Toggle",
+      "recipe": "toggle/system",
+      "declaration": "Toggle(\"合并换行\", isOn: $joinLines).toggleStyle(.checkbox).disabled(processing)"
+    },
+    {
+      "file": "Sources/Capture/TextRecognition.swift",
+      "line": 130,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(processing ? \"取消\" : \"完成\") { dismiss() }.keyboardShortcut(.cancelAction)"
+    },
+    {
+      "file": "Sources/Capture/TextRecognition.swift",
+      "line": 131,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button {"
+    },
+    {
+      "file": "Sources/Capture/TextRecognition.swift",
+      "line": 193,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"实心遮挡\") { redact(item) }.accessibilityLabel(\"遮挡\\(item.codeName)\")"
+    },
+    {
+      "file": "Sources/Capture/TextRecognition.swift",
+      "line": 194,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"复制\") { copy(item.text) }.disabled(item.text.isEmpty || item.hidden)"
+    },
+    {
+      "file": "Sources/Capture/ThumbnailController.swift",
+      "line": 146,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { app.showEditor(document) } label: {"
+    },
+    {
+      "file": "Sources/Capture/ThumbnailController.swift",
+      "line": 180,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { app.showEditor(document) } label: { StudioLabel(\"编辑\", systemImage: \"pencil\").frame(maxWidth: .infinity) }"
+    },
+    {
+      "file": "Sources/Capture/ThumbnailController.swift",
+      "line": 182,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { app.save(document) } label: { StudioLabel(\"保存\", systemImage: \"square.and.arrow.down\").frame(maxWidth: .infinity) }"
+    },
+    {
+      "file": "Sources/Capture/ThumbnailController.swift",
+      "line": 183,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { app.pin(document) } label: { Image(systemName: \"pin\").frame(width: 12, height: 14) }.help(\"置顶参考\").accessibilityLabel(\"置顶参考图\").disabled(app.pinning)"
+    },
+    {
+      "file": "Sources/Capture/ThumbnailController.swift",
+      "line": 184,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { app.recognize(document) } label: { Image(systemName: \"text.viewfinder\").frame(width: 12, height: 14) }.help(\"提取文字\").accessibilityLabel(\"提取文字\")"
+    },
+    {
+      "file": "Sources/Capture/ThumbnailController.swift",
+      "line": 185,
+      "control": "Menu",
+      "recipe": "menu/system-tracking",
+      "declaration": "Menu {"
+    },
+    {
+      "file": "Sources/Capture/ThumbnailController.swift",
+      "line": 186,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"复制当前截图\") { Task { await app.copy(document, originalOnly: false) } }"
+    },
+    {
+      "file": "Sources/Capture/ThumbnailController.swift",
+      "line": 189,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"复制原始截图（不含编辑）\") { Task { await app.copy(document, originalOnly: true) } }"
+    },
+    {
+      "file": "Sources/Capture/ThumbnailController.swift",
+      "line": 190,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"保存原始截图（不含编辑）…\") { app.save(document, originalOnly: true) }"
+    },
+    {
+      "file": "Sources/Capture/ThumbnailController.swift",
+      "line": 203,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(action: onClose) { Image(systemName: \"xmark\").frame(width: 12, height: 14) }.help(\"收起，可从最近截图找回\").accessibilityLabel(\"收起截图缩略图\")"
+    },
+    {
+      "file": "Sources/Capture/ThumbnailController.swift",
+      "line": 211,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { move(step) } label: {"
+    },
+    {
+      "file": "Sources/Capture/ThumbnailController.swift",
+      "line": 234,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(state == .modified || state == .replaced ? \"重新复制\" : \"复制成品\") {"
+    },
+    {
+      "file": "Sources/Capture/WelcomeView.swift",
+      "line": 35,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"试调样式\") { app.showStyleEditor() }"
+    },
+    {
+      "file": "Sources/Capture/WelcomeView.swift",
+      "line": 38,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"截一张测试图\") { app.captureTestWindow() }"
+    },
+    {
+      "file": "Sources/Capture/WelcomeView.swift",
+      "line": 39,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"开始截图\") { app.beginCapture() }.buttonStyle(CaptureActionStyle(primary: true))"
+    },
+    {
+      "file": "Sources/Capture/WelcomeView.swift",
+      "line": 41,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"打开系统设置\") { store.openPermissionSettings() }"
+    },
+    {
+      "file": "Sources/Capture/WelcomeView.swift",
+      "line": 42,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"允许屏幕录制\") { store.requestPermission() }.buttonStyle(CaptureActionStyle(primary: true))"
+    },
+    {
+      "file": "Sources/Capture/WelcomeView.swift",
+      "line": 93,
+      "control": "CaptureSegments",
+      "recipe": "segments",
+      "declaration": "CaptureSegments(\"设置分类\", selection: $section, options: [(0, \"通用\"), (1, \"截后浮层\"), (2, \"外观\"), (3, \"本地历史\")])"
+    },
+    {
+      "file": "Sources/Capture/WelcomeView.swift",
+      "line": 111,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { store.refreshPermission() } label: {"
+    },
+    {
+      "file": "Sources/Capture/WelcomeView.swift",
+      "line": 115,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"系统设置\") { store.openPermissionSettings() }"
+    },
+    {
+      "file": "Sources/Capture/WelcomeView.swift",
+      "line": 116,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button { app.showHelp() } label: { StudioLabel(\"帮助\", systemImage: \"questionmark.circle\") }"
+    },
+    {
+      "file": "Sources/Capture/WelcomeView.swift",
+      "line": 146,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"录屏设置与最近作品…\") { app.showRecordingSettings() }"
+    },
+    {
+      "file": "Sources/Capture/WelcomeView.swift",
+      "line": 167,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"恢复默认\") { _ = apply(defaultValue) }"
+    },
+    {
+      "file": "Sources/Capture/WelcomeView.swift",
+      "line": 187,
+      "control": "Toggle",
+      "recipe": "toggle/system",
+      "declaration": "Toggle(title, isOn: isOn).labelsHidden().toggleStyle(.switch).controlSize(.small)"
+    },
+    {
+      "file": "Sources/Capture/WelcomeView.swift",
+      "line": 199,
+      "control": "CaptureChoice",
+      "recipe": "choice/native-menu",
+      "declaration": "CaptureChoice(\"停留时间\", selection: presentation(\\.thumbnailSeconds),"
+    },
+    {
+      "file": "Sources/Capture/WelcomeView.swift",
+      "line": 205,
+      "control": "CaptureSegments",
+      "recipe": "segments",
+      "declaration": "CaptureSegments(\"显示位置\", selection: presentation(\\.corner),"
+    },
+    {
+      "file": "Sources/Capture/WelcomeView.swift",
+      "line": 218,
+      "control": "CaptureSegments",
+      "recipe": "segments",
+      "declaration": "CaptureSegments(\"界面主题\", selection: presentation(\\.theme),"
+    },
+    {
+      "file": "Sources/Capture/WelcomeView.swift",
+      "line": 235,
+      "control": "CaptureSegments",
+      "recipe": "segments",
+      "declaration": "CaptureSegments(\"保留时间\", selection: history(\\.retentionDays), options: [(7, \"7 天\"), (30, \"30 天\")]).frame(width: 244)"
+    },
+    {
+      "file": "Sources/Capture/WelcomeView.swift",
+      "line": 238,
+      "control": "Button",
+      "recipe": "button/shared-or-explicit-plain",
+      "declaration": "Button(\"打开截图库\") { app.showRecent() }"
+    },
+    {
+      "file": "Sources/Capture/WelcomeView.swift",
+      "line": 248,
+      "control": "RecorderView",
+      "recipe": "shortcut-recorder",
+      "declaration": "func makeNSView(context: Context) -> RecorderView {"
+    },
+    {
+      "file": "Sources/Capture/WelcomeView.swift",
+      "line": 249,
+      "control": "RecorderView",
+      "recipe": "shortcut-recorder",
+      "declaration": "let view = RecorderView()"
+    }
+  ]
+}

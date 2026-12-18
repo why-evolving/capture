@@ -40,3 +40,54 @@ extension SelectionGeometry {
         return CGRect(x: left, y: top, width: right - left, height: bottom - top)
     }
 }
+
+/// One uninterrupted press. The logical pointer can differ from the physical
+/// pointer after a bounded translation; resuming the drag must not teleport it.
+public struct SelectionCreation: Sendable {
+    public private(set) var rectangle: CGRect = .zero
+    public private(set) var panning = false
+    private var anchor: CGPoint
+    private var corner: CGPoint
+    private var pointer: CGPoint
+    private var floating: CGRect = .zero
+    private var translated = false
+
+    public init(start: CGPoint) { anchor = start; corner = start; pointer = start }
+
+    public mutating func beginPan() {
+        guard !panning, !rectangle.isEmpty else { return }
+        panning = true
+        floating = rectangle
+    }
+    public mutating func endPan() {
+        guard panning else { return }
+        let reverseX = corner.x < anchor.x, reverseY = corner.y < anchor.y
+        anchor = CGPoint(x: reverseX ? rectangle.maxX : rectangle.minX, y: reverseY ? rectangle.maxY : rectangle.minY)
+        corner = CGPoint(x: reverseX ? rectangle.minX : rectangle.maxX, y: reverseY ? rectangle.minY : rectangle.maxY)
+        panning = false
+        translated = true
+    }
+
+    public mutating func advance(to point: CGPoint, in bounds: CGRect, square: Bool, frame: FrozenFrame?, fixedSize: CapturePixelSize?) {
+        let delta = CGSize(width: point.x - pointer.x, height: point.y - pointer.y)
+        pointer = point
+        if panning {
+            // Clamp the accumulator too: the first reverse movement must leave the edge.
+            floating = SelectionGeometry.moved(floating, by: delta, in: bounds)
+            if let frame {
+                let size = SelectionGeometry.pixelSize(for: rectangle, backingScale: frame.scale)
+                rectangle = CapturePixelSize(Int(size.width), Int(size.height)).rectangle(at: floating.origin, in: frame) ?? floating
+            } else { rectangle = floating }
+            return
+        }
+        if translated && delta == .zero { return }
+        corner = translated ? CGPoint(x: corner.x + delta.width, y: corner.y + delta.height) : point
+        if !square, let fixedSize, let frame, let fixed = fixedSize.rectangle(at: anchor, in: frame) {
+            let origin = CGPoint(x: corner.x < anchor.x ? anchor.x - fixed.width : anchor.x,
+                                 y: corner.y < anchor.y ? anchor.y - fixed.height : anchor.y)
+            rectangle = fixedSize.rectangle(at: origin, in: frame) ?? fixed
+        } else {
+            rectangle = SelectionGeometry.rectangle(from: anchor, to: corner, in: bounds, square: square)
+        }
+    }
+}

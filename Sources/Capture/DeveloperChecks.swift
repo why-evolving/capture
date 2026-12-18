@@ -7,16 +7,34 @@ import ScreenCaptureKit
 enum DeveloperChecks {
     static func run(at directory: URL) async throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        // Keep independently launched reports tied to their actual application bundle, never to a user path.
+        let bundle = Bundle.main
+        let provenance: [String: String] = [
+            "version": bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development",
+            "build": bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "development",
+            "candidate": bundle.bundleURL.deletingLastPathComponent().lastPathComponent
+        ]
+        try JSONEncoder().encode(provenance).write(to: directory.appendingPathComponent("candidate.json"), options: .atomic)
+        if CommandLine.arguments.contains("--preset-relaunch") {
+            try await AfterFlowChecks.relaunch(directory)
+            return
+        }
         let settings = directory.appendingPathComponent("isolated-preferences.json")
         try PreferencesIO.save(AppPreferences(), to: settings)
         let store = AppStore(url: settings)
         let privateBoard = NSPasteboard.withUniqueName()
         defer { privateBoard.releaseGlobally() }
         let app = AppController(store: store, clipboard: privateBoard, libraryDirectory: directory.appendingPathComponent("isolated-library"), recordingDirectory: directory.appendingPathComponent("isolated-recordings"))
+        if CommandLine.arguments.contains("--desktop-controls") {
+            defer { app.stop() }
+            try await DesktopControlsChecks.run(app: app, directory: directory)
+            return
+        }
         if CommandLine.arguments.contains("--quick-recording-only") {
             try await QuickRecordingChecks.run(app:app,directory:directory);app.stop();return
         }
         if CommandLine.arguments.contains("--recording-only") {
+            try await snapshot(MenuView(store: store, app: app), name: "recording-menu.png", width: 324, height: 590, appearance: .light, directory: directory)
             try await RecordingChecks.run(store:store,directory:directory,screen:CommandLine.arguments.contains("--recording-screen-check")); app.stop(); return
         }
         if CommandLine.arguments.contains("--login-item-system") {
@@ -35,6 +53,25 @@ enum DeveloperChecks {
         if CommandLine.arguments.contains("--workflow-only") {
             let checks = try await WorkflowChecks.run(app: app, board: privateBoard, directory: directory)
             try JSONSerialization.data(withJSONObject: ["result":"passed", "checks":checks, "generalClipboardModified":false, "screenCaptureAttempted":false], options:[.prettyPrinted,.sortedKeys]).write(to: directory.appendingPathComponent("workflow-checks.json"))
+            app.stop(); return
+        }
+        if CommandLine.arguments.contains("--workspace-only") {
+            _ = try await AfterFlowChecks.workspace(app, directory: directory); app.stop(); return
+        }
+        if CommandLine.arguments.contains("--fit-only") {
+            _ = try await ContentFitChecks.benchmark(directory); app.stop(); return
+        }
+        if CommandLine.arguments.contains("--after-flow-only") {
+            _ = try await AfterFlowChecks.run(directory: directory); app.stop(); return
+        }
+        if CommandLine.arguments.contains("--library-only") {
+            let checks = try await LibraryFlowChecks.run(directory:directory)
+            try JSONEncoder().encode(checks).write(to:directory.appendingPathComponent("library-checks.json"))
+            app.stop(); return
+        }
+        if CommandLine.arguments.contains("--privacy-only") {
+            let checks = try await FlowChecks.privacy(directory:directory)
+            try JSONEncoder().encode(checks).write(to:directory.appendingPathComponent("privacy-checks.json"))
             app.stop(); return
         }
         if CommandLine.arguments.contains("--floating-only") {
@@ -101,16 +138,24 @@ enum DeveloperChecks {
         try await snapshot(SettingsView(store: store, app: app), name: "settings.png", width: 520, height: 530, appearance: .light, directory: directory)
         try await snapshot(RecentCapturesView(app: app), name: "recent.png", width: 740, height: 550, appearance: .light, directory: directory)
         try await snapshot(ThumbnailView(document: document, app: app, onHover: { _ in }, onClose: {}), name: "thumbnail.png", width: 326, height: 270, appearance: .light, directory: directory)
+        let libraryChecks = try await LibraryFlowChecks.run(directory:directory)
+        let afterChecks = try await AfterFlowChecks.run(directory:directory)
         let workflowChecks = try await WorkflowChecks.run(app: app, board: privateBoard, directory: directory)
         let realCapture = CommandLine.arguments.contains("--screen-check") ? await checkOwnWindow(source: source, directory: directory) : ["result": "not-requested"]
         let frozenChecks = realCapture["result"] as? String == "passed" ? try await FrozenCaptureChecks.run(directory: directory) : []
-        let screenChecks = realCapture["result"] as? String == "passed" ? ["real-window-native-resolution", "real-region-native-resolution", "real-region-content-alignment"] : []
+        var screenChecks = [String]()
+        if realCapture["result"] as? String == "passed" {
+            try await ScrollingLiveChecks.run(directory: directory)
+            screenChecks = ["real-window-native-resolution", "real-region-native-resolution", "real-region-content-alignment", "scroll-live-owned-window-and-stitch",
+                            "scroll-live-bidirectional-and-auto", "scroll-native-seam-undo-and-recovery", "scroll-studio-layout-and-actions"]
+            screenChecks += try await FlowChecks.handoff(directory: directory,app:app)
+        }
         let screenRequested = CommandLine.arguments.contains("--screen-check")
         let screenResult = realCapture["result"] as? String
         let screenBlocked = screenRequested && screenResult == "permission-required"
         let screenFailed = screenRequested && screenResult != "passed" && !screenBlocked
         var completedChecks: [String] = ["native-preview", "retina-preview-preserves-source-resolution", "undo-redo", "png-tiff-private-pasteboard", "automatic-style-retention", "light-dark-ui", "light-dark-window-chrome"]
-        for group in [floatingChecks, studioChecks, shortcutChecks, editingChecks, presetChecks, interactionChecks, selectionChecks, workflowChecks, screenChecks, frozenChecks] {
+        for group in [floatingChecks, studioChecks, shortcutChecks, editingChecks, presetChecks, interactionChecks, selectionChecks, workflowChecks, screenChecks, frozenChecks, libraryChecks, afterChecks] {
             completedChecks.append(contentsOf: group)
         }
         let report: [String: Any] = [
@@ -132,7 +177,11 @@ enum DeveloperChecks {
     private static func checkSelection(store: AppStore, directory: URL, app:AppController, board:NSPasteboard) async throws -> [String] {
         var checks = try await SelectionChecks.run(store: store, directory: directory)
         try await SelectionChecks.delivery(app:app,board:board,directory:directory)
-        checks.append("selection-markup-retry-editable-private-copy")
+        checks += try FlowChecks.precision(directory: directory,board: board)
+        try await FlowChecks.verifyVision()
+        checks.append("flow-privacy-vision-local")
+        checks += try await FlowChecks.privacy(directory: directory)
+        checks += ["selection-ocr-review-and-copy-range","selection-pin-without-copy","selection-scroll-handoff","selection-scroll-preview-native-output","selection-recording-switch","window-preview-on-entry","selection-markup-retry-editable-private-copy","selection-save-and-native-cancel","selection-unwritable-retry","selection-masked-ocr-and-empty-result","selection-cancel-recognition","selection-original-warning-cancel"]
         let report: [String: Any] = ["result": "passed", "checks": checks, "scope": "Local events and native menu on an app-owned nonactivating panel over a generated sample; no screen read or general clipboard write. Physical keyboard focus and capture confirmation require an unlocked desktop."]
         try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys]).write(to: directory.appendingPathComponent("selection-checks.json"), options: .atomic)
         return checks
@@ -258,7 +307,7 @@ enum DeveloperChecks {
         try await snapshot(RecognitionView(document: document), name: "ocr.png", width: 640, height: 540, appearance: .light, directory: directory)
         return ["annotation-undo-redo", "plain-mode-preserves-edits", "slider-undo-grouping", "native-copy-action", "copy-respects-export-scale", "bounded-session-history", "ocr-on-generated-image", "sensitive-line-detection"]
     }
-    static func snapshot<V: View>(_ view: V, name: String, width: Double, height: Double, appearance: ColorScheme, directory: URL, delayNanoseconds: UInt64 = 180_000_000) async throws {
+    static func snapshot<V: View>(_ view: V, name: String, width: Double, height: Double, appearance: ColorScheme, directory: URL, delayNanoseconds: UInt64 = 180_000_000, ready: ((NSView) -> Bool)? = nil) async throws {
         let content = view.frame(width: width, height: height).background(CaptureTheme.chrome).environment(\.colorScheme, appearance)
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: width, height: height), styleMask: [.borderless], backing: .buffered, defer: false)
         window.appearance = NSAppearance(named: appearance == .dark ? .darkAqua : .aqua)
@@ -271,10 +320,22 @@ enum DeveloperChecks {
         hosting.layoutSubtreeIfNeeded()
         window.displayIfNeeded()
         try await Task.sleep(nanoseconds: delayNanoseconds)
+        if let ready {
+            // Cold Vision model compilation can outlast a fixed snapshot delay.
+            for _ in 0..<450 {
+                hosting.layoutSubtreeIfNeeded()
+                window.displayIfNeeded()
+                if ready(hosting) { break }
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            hosting.layoutSubtreeIfNeeded()
+            window.displayIfNeeded()
+        }
         guard let representation = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else { throw CheckFailure("无法导出原生界面预览：\(name)") }
         hosting.cacheDisplay(in: hosting.bounds, to: representation)
         guard let image = representation.cgImage else { throw CheckFailure("原生界面预览为空：\(name)") }
         try StyleCompositor.encode(image).write(to: directory.appendingPathComponent(name), options: .atomic)
+        if let ready, !ready(hosting) { throw CheckFailure("等待原生界面就绪超时：\(name)") }
     }
     struct CheckFailure: LocalizedError {
         let message: String

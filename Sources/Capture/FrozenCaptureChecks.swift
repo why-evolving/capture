@@ -30,14 +30,42 @@ import CaptureCore
             guard let match = content.windows.first(where: { $0.windowID == CGWindowID(window.windowNumber) }) else { throw CaptureFailure.displayUnavailable }; return match
         }
         let backgroundItem = try item(backdrop), sampleItem = try item(sample), popupItem = try item(popup)
+        // Deliberately scramble the inputs; hit testing must use compositor order.
+        let windows = ScreenCaptureService.orderedWindows([backgroundItem, sampleItem, popupItem])
+            .compactMap { $0.visiblePart(on: display.frame) }
         let filter = SCContentFilter(display: display, including: [backgroundItem, sampleItem, popupItem])
         let frozen = try await ScreenCaptureService.freeze(filter: filter, size: display.frame.size, scale: screen.backingScaleFactor)
         let region = CGRect(x: popupItem.frame.minX - display.frame.minX, y: popupItem.frame.minY - display.frame.minY, width: popupItem.frame.width, height: popupItem.frame.height)
+        guard CaptureWindow.hit(CGPoint(x:region.midX,y:region.midY),in:windows)?.id == popupItem.windowID,
+              CaptureWindow.hit(CGPoint(x:region.minX-60,y:region.midY),in:windows)?.id == sampleItem.windowID else {
+            throw DeveloperChecks.CheckFailure("实际前景浮窗与底窗命中顺序不正确")
+        }
         let original = try frozen.cropped(to: region)
         let before = try StyleCompositor.encode(original)
         popup.orderOut(nil); sample.backgroundColor = .systemGreen
         try await Task.sleep(for: .milliseconds(150))
-        let after = try frozen.cropped(to: region)
+        let overlay = SelectionView(frame: CGRect(origin:.zero,size:frozen.pointSize))
+        overlay.frozenFrame=frozen; overlay.scale=frozen.scale; overlay.windows=windows; overlay.allowsMarkup=true
+        overlay.configureStyles(presets:[],appearance:SelectionAppearance(style:CaptureStyle(),enabled:false,name:"普通"),confirmTitle:"复制")
+        let panel = SelectionPanel(contentRect:screen.frame,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
+        panel.isReleasedWhenClosed=false;panel.contentView=overlay
+        defer { panel.close() }
+        func event(_ type:NSEvent.EventType) -> NSEvent {
+            let pt=overlay.convert(CGPoint(x:region.midX,y:region.midY),to:nil)
+            return NSEvent.mouseEvent(with:type,location:pt,modifierFlags:[],timestamp:ProcessInfo.processInfo.systemUptime,
+                                      windowNumber:panel.windowNumber,context:nil,eventNumber:0,clickCount:1,pressure:1)!
+        }
+        overlay.mouseMoved(with:event(.mouseMoved))
+        guard overlay.hoveredWindow?.frame == region, !overlay.ready else {
+            throw DeveloperChecks.CheckFailure("浮窗消失后冻结预选失效")
+        }
+        try SelectionChecks.snapshot(overlay,to:directory.appendingPathComponent("frozen-window-preview.png"))
+        overlay.mouseDown(with:event(.leftMouseDown));overlay.mouseUp(with:event(.leftMouseUp))
+        guard overlay.ready, overlay.rectangle == region, overlay.inkState.windowID == popupItem.windowID else {
+            throw DeveloperChecks.CheckFailure("点选冻结浮窗时未锁定原区域")
+        }
+        try SelectionChecks.snapshot(overlay,to:directory.appendingPathComponent("frozen-window-locked.png"))
+        let after = try frozen.cropped(to: overlay.rectangle)
         guard !popup.isVisible, try StyleCompositor.encode(after) == before else { throw DeveloperChecks.CheckFailure("悬浮窗消失后冻结图发生变化") }
         let live = try await ScreenCaptureService.freeze(filter: SCContentFilter(display: display, including: [backgroundItem, sampleItem]), size: display.frame.size, scale: screen.backingScaleFactor)
         guard try StyleCompositor.encode(live.cropped(to: region)) != before else { throw DeveloperChecks.CheckFailure("测试没有产生可区分的实时变化") }
@@ -49,6 +77,6 @@ import CaptureCore
         try StyleCompositor.encode(live.cropped(to: region)).write(to: directory.appendingPathComponent("live-popup-gone.png"))
         let report: [String: Any] = ["result": "passed", "scope": "include-only generated app windows; transient panel hidden after acquisition", "frozenPixels": [frozen.image.width, frozen.image.height], "cropPixels": [original.width, original.height], "scale": frozen.scale, "frameUnchanged": true, "liveContentChanged": true, "generalClipboardModified": false]
         try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys]).write(to: directory.appendingPathComponent("frozen-checks.json"))
-        return ["frozen-transient-panel-retained", "frozen-live-change-independent", "frozen-native-compact-crop"]
+        return ["frozen-window-z-order-and-preview-lock","frozen-transient-panel-retained", "frozen-live-change-independent", "frozen-native-compact-crop"]
     }
 }

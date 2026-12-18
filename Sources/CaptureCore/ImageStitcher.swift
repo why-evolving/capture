@@ -64,7 +64,7 @@ public enum ImageStitcher {
         CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                   space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
     }
-    private static func grayscale(_ image: CGImage) -> [UInt8]? {
+    static func grayscale(_ image: CGImage) -> [UInt8]? {
         guard let context = CGContext(data: nil, width: 64, height: image.height, bitsPerComponent: 8, bytesPerRow: 64,
                                       space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue), let bytes = context.data else { return nil }
         context.interpolationQuality = .low

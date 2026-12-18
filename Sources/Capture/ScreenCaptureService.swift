@@ -3,12 +3,6 @@ import CaptureCore
 import ScreenCaptureKit
 import CoreVideo
 
-struct CaptureWindow {
-    let id: CGWindowID
-    let title: String
-    let frame: CGRect
-}
-
 enum ScreenCaptureService {
     struct FrozenDesktop {
         let frames: [CGDirectDisplayID: FrozenFrame]
@@ -19,7 +13,7 @@ enum ScreenCaptureService {
         guard CGPreflightScreenCaptureAccess() else { throw CaptureFailure.permission }
         guard !displays.isEmpty else { throw CaptureFailure.displayUnavailable }
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-        let windows = orderedWindows(content)
+        let windows = orderedWindows(content.windows.filter { $0.owningApplication?.processID != ProcessInfo.processInfo.processIdentifier })
         let ownApps = content.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier }
         var frames: [CGDirectDisplayID: FrozenFrame] = [:]
         var totalPixels = 0
@@ -45,17 +39,25 @@ enum ScreenCaptureService {
     }
     static func windows() async throws -> [CaptureWindow] {
         let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
-        return orderedWindows(content)
+        return orderedWindows(content.windows.filter { $0.owningApplication?.processID != ProcessInfo.processInfo.processIdentifier })
     }
-    private static func orderedWindows(_ content: SCShareableContent) -> [CaptureWindow] {
+    /// Only use visible windows in the compositor stack. The shareable list can also
+    /// contain desktop surfaces, and is not guaranteed to be sorted by z-order.
+    static func orderedWindows(_ windows: [SCWindow]) -> [CaptureWindow] {
         let ordered = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]) ?? []
-        let order = Dictionary(uniqueKeysWithValues: ordered.enumerated().compactMap { index, info -> (UInt32, Int)? in
-            guard let id = info[kCGWindowNumber as String] as? NSNumber else { return nil }; return (id.uint32Value, index)
-        })
-        // Include transient panels/popovers in frozen window hit testing as well as regular windows.
-        return content.windows.filter { $0.windowLayer >= 0 && $0.windowLayer < 25 && $0.frame.width > 30 && $0.frame.height > 25 && $0.owningApplication?.processID != ProcessInfo.processInfo.processIdentifier }
-            .sorted { (order[$0.windowID] ?? Int.max) < (order[$1.windowID] ?? Int.max) }
-            .map { CaptureWindow(id: $0.windowID, title: $0.title?.isEmpty == false ? $0.title! : ($0.owningApplication?.applicationName ?? "窗口"), frame: $0.frame) }
+        let byID = Dictionary(uniqueKeysWithValues: windows.map { ($0.windowID, $0) })
+        let menu = CGWindowLevelForKey(.popUpMenuWindow)
+        let help = CGWindowLevelForKey(.helpWindow)
+        return ordered.compactMap { info in
+            guard let number = info[kCGWindowNumber as String] as? NSNumber,
+                  let window = byID[number.uint32Value],
+                  (info[kCGWindowAlpha as String] as? NSNumber)?.doubleValue != 0,
+                  window.frame.width >= 24, window.frame.height >= 16 else { return nil }
+            let level = window.windowLayer
+            guard (0..<25).contains(level) || level == menu || level == help else { return nil }
+            let name = window.title?.isEmpty == false ? window.title! : (window.owningApplication?.applicationName ?? "窗口")
+            return CaptureWindow(id: window.windowID, title: name, frame: window.frame)
+        }
     }
     static func capture(displayID: CGDirectDisplayID, selection: CGRect, backingScale: Double, includeCursor: Bool = false) async throws -> CGImage {
         guard CGPreflightScreenCaptureAccess() else { throw CaptureFailure.permission }

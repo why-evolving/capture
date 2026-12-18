@@ -69,16 +69,22 @@ struct ShareImageButton: NSViewRepresentable {
         var document: CaptureDocument
         var picker: NSSharingServicePicker?
         init(document:CaptureDocument) { self.document = document }
+        func preparedImage() async throws -> NSImage {
+            let source = document, revision = source.outputRevision
+            let image = try await source.rendered()
+            guard source === document, revision == source.outputRevision else { throw CancellationError() }
+            return NSImage(cgImage: image, size: CGSize(width: image.width, height: image.height))
+        }
         @objc func share(_ sender: NSButton) {
             guard sender.isEnabled else { return }; sender.isEnabled = false
             Task {
                 defer { sender.isEnabled = true }
                 do {
-                    let image = try await document.rendered()
+                    let item = try await preparedImage()
                     guard sender.window?.isVisible == true else { return }
-                    let item = NSImage(cgImage:image,size:CGSize(width:image.width,height:image.height))
                     picker = NSSharingServicePicker(items:[item]); picker?.show(relativeTo:sender.bounds,of:sender,preferredEdge:.minY)
-                } catch { document.message = error.localizedDescription }
+                } catch is CancellationError { return }
+                catch { document.message = error.localizedDescription }
             }
         }
     }

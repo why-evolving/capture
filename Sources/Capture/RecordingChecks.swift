@@ -5,12 +5,17 @@ import Carbon
 @preconcurrency import CoreMedia
 import ScreenCaptureKit
 import SwiftUI
+import Vision
 
 @MainActor enum RecordingChecks {
   static func require(_ condition: Bool, _ message: String) throws {
     if !condition { throw DeveloperChecks.CheckFailure(message) }
   }
   static func run(store: AppStore, directory: URL, screen: Bool) async throws {
+    if CommandLine.arguments.contains("--recording-flow-only") && !screen {
+      _ = try await recordingFlow(store: store, directory: directory)
+      return
+    }
     let root = directory.appendingPathComponent("sessions", isDirectory: true)
     var modes: [[String: Any]] = []
     var checks: [String] = []
@@ -155,7 +160,10 @@ import SwiftUI
       !controller.fileBusy && FileManager.default.fileExists(atPath: entries[1].url.path),
       "取消保存丢失录屏或没有释放忙碌状态")
     checks += ["recording-native-save-panel-cancel-keeps-draft"]
+    checks += try await GIFFileChecks.run(directory: directory, board: board)
+    checks += try await gifControls(controller, directory: directory, board: board)
     controller.shutdown()
+    checks += try await recordingFlow(store: store, directory: directory)
     try selection(directory: directory)
     checks += [
       "recording-setup-result-error-minimum-layout",
@@ -163,10 +171,13 @@ import SwiftUI
     ]
     var live: [String: Any] = ["result": "not_requested"]
     if screen {
+      try await handoff(store: store, directory: directory)
+      checks += ["recording-handoff-adjust-and-return"]
       live = try await realCapture(store: store, directory: directory)
       checks += [
         "recording-real-own-window-live-stream", "recording-real-controller-pause-resume-save",
         "recording-real-area-display-4k60", "recording-capture-file-choice-exclusion",
+        "gif-real-silent-pause-and-autostop", "recording-real-hud-state-and-format",
       ]
     }
     let report: [String: Any] = [
@@ -198,6 +209,9 @@ import SwiftUI
       }
     }
     CVPixelBufferUnlockBaseAddress(pixel, [])
+    return try videoSample(pixel, time: time)
+  }
+  static func videoSample(_ pixel: CVPixelBuffer, time: Double) throws -> CMSampleBuffer {
     var format: CMVideoFormatDescription?
     CMVideoFormatDescriptionCreateForImageBuffer(
       allocator: kCFAllocatorDefault, imageBuffer: pixel, formatDescriptionOut: &format)
@@ -282,11 +296,13 @@ import SwiftUI
     }
     return (colors[0], colors[1], colors[2], total)
   }
-  static func spectrum(_ url: URL) async throws -> [Double] {
+  static func spectrum(_ url: URL, window: Range<Double>? = nil, trackIndex: Int = 0) async throws -> [Double] {
     let asset = AVURLAsset(url: url)
-    guard let track = try await asset.loadTracks(withMediaType: .audio).first else {
+    let tracks = try await asset.loadTracks(withMediaType: .audio)
+    guard tracks.indices.contains(trackIndex) else {
       return [0, 0, 0]
     }
+    let track = tracks[trackIndex]
     let reader = try AVAssetReader(asset: asset)
     let output = AVAssetReaderTrackOutput(
       track: track,
@@ -307,6 +323,12 @@ import SwiftUI
       }
       values += chunk
       try require(values.count < 1_000_000, "音频夹具超出范围")
+    }
+    if let window {
+      let start = max(0, Int(window.lowerBound * 48000))
+      let end = min(values.count, Int(window.upperBound * 48000))
+      try require(start < end, "选择的音频分析区间为空")
+      values = Array(values[start..<end])
     }
     // Average short-window magnitudes: a real pause joins unrelated tone phases,
     // so a single whole-clip correlation can incorrectly cancel a valid source.
@@ -534,6 +556,49 @@ import SwiftUI
       try StyleCompositor.encode(cg).write(to: directory.appendingPathComponent(name + ".png"))
     }
   }
+  // Earlier hosts can still belong to NSApp.windows after close(). Never use a hidden
+  // panel or another session's controller as evidence for the current recording.
+  static func visibleHUD(for controller: RecordingController) throws -> NSWindow {
+    guard let panel = NSApp.windows.first(where: {
+      $0.isVisible && ($0.contentView as? NSHostingView<RecordingHUD>)?.rootView.controller === controller
+    }) else { throw DeveloperChecks.CheckFailure("当前录制没有显示控制浮窗") }
+    return panel
+  }
+
+  // Check the rendered text rather than re-reading the model. Run Vision only
+  // after both streams have stopped, so OCR cannot change the timing under test.
+  nonisolated static func checkHUDImages(in directory: URL) throws -> [String: [String]] {
+    var readings = [String: [String]]()
+    for (name, format, paused) in [
+      ("recording-hud", "MP4", false), ("recording-paused", "MP4", true),
+      ("gif-paused", "GIF", true), ("gif-resumed", "GIF", false),
+    ] {
+      let url = directory.appendingPathComponent(name + ".png")
+      // Read controls separately: the white pause glyph looks like "11" to OCR
+      // and can suppress a short caption during full-width line segmentation.
+      func read(_ rect: CGRect) throws -> String {
+        let request = VNRecognizeTextRequest()
+        request.recognitionLanguages = ["zh-Hans", "en-US"]
+        request.usesLanguageCorrection = false
+        request.recognitionLevel = .accurate
+        request.regionOfInterest = rect
+        try VNImageRequestHandler(url: url).perform([request])
+        return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
+          .joined().replacingOccurrences(of: " ", with: "")
+      }
+      // Keep the status caption separate from the larger timer digits. Vision can
+      // merge the two rows into a single line, especially for the shorter 已暂停.
+      let status = try read(CGRect(x: 0.10, y: 0.50, width: 0.175, height: 0.32))
+      let labels = try read(CGRect(x: 0, y: 0, width: 1, height: 1))
+      let actions = try read(CGRect(x: 0.63, y: 0.12, width: 0.36, height: 0.76))
+      guard labels.contains(format), status.contains(paused ? "已暂停" : "正在录制"),
+        actions.contains(paused ? "继续" : "暂停"), actions.contains("停止")
+      else { throw DeveloperChecks.CheckFailure("\(name) 浮窗状态不符：\(status)，全栏：\(labels)，操作：\(actions)") }
+      readings[name] = [labels, actions, status]
+    }
+    return readings
+  }
+
   static func realCapture(store: AppStore, directory: URL) async throws -> [String: Any] {
     guard CGPreflightScreenCaptureAccess(),
       (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool
@@ -571,6 +636,7 @@ import SwiftUI
       app.stop()
       board.releaseGlobally()
     }
+    c.options.format = .mp4
     c.options.scope = .display
     c.options.computerAudio = true
     c.options.microphone = false
@@ -600,9 +666,7 @@ import SwiftUI
     try require(!app.canStartCapture && !app.beginFileChoice(NSOpenPanel()), "录屏期间仍允许截图/文件面板")
     sound.play()
     try await Task.sleep(for: .milliseconds(650))
-    try snapshot(
-      NSApp.windows.first(where: { $0.contentView is NSHostingView<RecordingHUD> })!,
-      name: "recording-hud", directory: directory)
+    try snapshot(visibleHUD(for: c), name: "recording-hud", directory: directory)
     let pausedHost = CMClockGetTime(CMClockGetHostTimeClock()).seconds
     c.togglePause()
     sample.color = 1
@@ -612,9 +676,7 @@ import SwiftUI
     window.displayIfNeeded()
     CATransaction.flush()
     try await Task.sleep(for: .milliseconds(300))
-    if let hud = NSApp.windows.first(where: { $0.contentView is NSHostingView<RecordingHUD> }) {
-      try snapshot(hud, name: "recording-paused", directory: directory)
-    }
+    try snapshot(visibleHUD(for: c), name: "recording-paused", directory: directory)
     sample.color = 2
     window.backgroundColor = .systemBlue
     sample.layer?.backgroundColor = NSColor.systemBlue.cgColor
@@ -656,8 +718,53 @@ import SwiftUI
     try require(
       info.duration > 1 && abs(info.duration - expectedDuration) < 0.15,
       "真实录屏时间线与独立时钟不符：actual=\(info.duration), expected=\(expectedDuration)")
+    sound.stop()
     let variants = try await captureVariants(own: own, window: window, directory: directory)
+    c.selectFormat(.gif)
+    c.options.gifLimit = 5
+    c.start()
+    for _ in 0..<100 {
+      if c.phase == .recording || c.error != nil { break }
+      try await Task.sleep(for: .milliseconds(80))
+    }
+    try require(c.phase == .recording, c.error ?? "GIF 未启动")
+    let start = ContinuousClock.now
+    for step in 0..<200 {
+      if c.phase == .completed && c.result?.options.isGIF == true { break }
+      if c.phase == .configuring { throw DeveloperChecks.CheckFailure(c.error ?? "GIF 录制失败") }
+      if step == 10 || step == 18 { c.togglePause() }
+      if step == 13 || step == 22 {
+        try snapshot(visibleHUD(for: c),
+          name: step == 13 ? "gif-paused" : "gif-resumed", directory: directory)
+      }
+      if c.isRecording {
+        let color = NSColor(
+          calibratedHue: Double(step % 50) / 50, saturation: 0.62, brightness: 0.95, alpha: 1)
+        sample.layer?.backgroundColor = color.cgColor
+        window.displayIfNeeded()
+        CATransaction.flush()
+      }
+      try await Task.sleep(for: .milliseconds(100))
+    }
+    guard let gif = c.result, gif.options.isGIF, c.phase == .completed else {
+      if c.isRecording { await c.finish() }
+      throw DeveloperChecks.CheckFailure(c.error ?? "GIF 未自动停止")
+    }
+    let gifInfo = try await Task.detached { try RecordingGIF.inspect(gif.url) }.value
+    let stats =
+      try JSONSerialization.jsonObject(
+        with: Data(
+          contentsOf:
+            gif.directory.appendingPathComponent("recording-info.json"))) as? [String: Any]
+    try require(
+      start.duration(to: .now) >= .milliseconds(5550)
+        && abs(gifInfo.duration - 5) < 0.06 && gifInfo.frameCount > 10
+        && (stats?["computerBuffers"] as? Int) == 0 && (stats?["microphoneBuffers"] as? Int) == 0,
+      "GIF 暂停计时、帧数或静音验证失败")
+    let readings = try await Task.detached { try checkHUDImages(in: directory) }.value
     return [
+      "hudText": readings, "gifSeconds": gifInfo.duration, "gifFrames": gifInfo.frameCount,
+      "gif": "live-sessions/" + gif.id.uuidString + "/recording.gif",
       "variants": variants,
       "result": "passed",
       "scope":

@@ -13,7 +13,7 @@ import CaptureCore
       validateDevice: { _ = try RecordingEngine.microphone(id: $0) })
   }
   func prepare(_ options: RecordingOptions) async throws {
-    guard options.microphone else { return }
+    guard !options.isGIF, options.microphone else { return }
     let current = status()
     let granted: Bool
     if current == .authorized {

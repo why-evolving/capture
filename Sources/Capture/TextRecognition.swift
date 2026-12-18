@@ -7,6 +7,16 @@ struct RecognizedLine: Identifiable, Sendable {
     let id = UUID()
     let text: String
     let bounds: UnitRect
+    enum Kind: Sendable { case line, code(Int, protected: Bool) }
+    var kind: Kind = .line
+    var isCode: Bool { if case .code = kind { return true }; return false }
+    var hidden: Bool { if case .code(_, let protected) = kind { return protected }; return false }
+    var codeName: String { if case .code(let number, _) = kind { return "二维码 \(number)" }; return "" }
+    var displayText: String {
+        if hidden { return "已有遮挡，请检查是否盖全" }
+        return text.isEmpty ? "未能解码，可实心遮挡" : text
+    }
+    var protectionBounds: UnitRect { bounds.paddedForRedaction(code: isCode) }
     var isSensitive: Bool {
         let patterns = [#"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}"#, #"\b(?:\d{1,3}\.){3}\d{1,3}\b"#,
                         #"\b(?:sk-|ghp_|github_pat_|AKIA)[A-Za-z0-9_-]{12,}"#, #"(?<!\d)(?:\+?86[- ]?)?1[3-9]\d{9}(?!\d)"#,
@@ -17,12 +27,18 @@ struct RecognizedLine: Identifiable, Sendable {
 
 struct RecognizedContent: Sendable {
     var lines: [RecognizedLine]
-    var codes: [String]
+    var symbols: [RecognizedLine]
+    var regions: [RecognizedLine] { lines + symbols }
+    var codes: [String] { symbols.compactMap { $0.hidden || $0.text.isEmpty ? nil : $0.text } }
+    var privacyCandidates: [RecognizedLine] {
+        // A privacy check has no use for a barcode payload. Never hand one to its UI.
+        lines.filter(\.isSensitive) + symbols.map { RecognizedLine(text: $0.codeName, bounds: $0.bounds, kind: $0.kind) }
+    }
     var text: String { lines.map(\.text).joined(separator: "\n") }
 }
 
 enum TextRecognition {
-    static func recognize(_ image: CGImage) throws -> RecognizedContent {
+    static func recognize(_ image: CGImage, geometry: RecognitionGeometry? = nil) throws -> RecognizedContent {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate; request.usesLanguageCorrection = true
         request.automaticallyDetectsLanguage = true
@@ -30,12 +46,35 @@ enum TextRecognition {
         request.recognitionLanguages = ["zh-Hans", "zh-Hant", "en-US"].filter { supported.contains($0) }
         let codes = VNDetectBarcodesRequest(); codes.symbologies = [.qr]
         try VNImageRequestHandler(cgImage: image, options: [:]).perform([request, codes])
-        let lines = (request.results ?? []).compactMap { observation -> RecognizedLine? in
-            guard let text = observation.topCandidates(1).first?.string, !text.isEmpty else { return nil }
-            let box = observation.boundingBox
-            return RecognizedLine(text: text, bounds: UnitRect(x: box.minX, y: 1 - box.maxY, width: box.width, height: box.height))
+        try Task.checkCancellation()
+        guard (codes.results?.count ?? 0) <= 500, (request.results?.count ?? 0) <= 5000 else {
+            throw SelectionIssue.tooManyResults
         }
-        return RecognizedContent(lines: lines, codes: (codes.results ?? []).compactMap(\.payloadStringValue))
+        func bounds(_ box: CGRect) throws -> UnitRect {
+            let region = UnitRect(UnitPoint(box.minX, 1 - box.maxY).clamped, UnitPoint(box.maxX, 1 - box.minY).clamped)
+            guard region.isValid else { throw CaptureFailure.invalidImage }
+            return region
+        }
+        let sorted = (codes.results ?? []).sorted {
+            let a = $0.boundingBox, b = $1.boundingBox
+            return a.maxY == b.maxY ? a.minX < b.minX : a.maxY > b.maxY
+        }
+        let symbols = try sorted.enumerated().map { index, code in
+            let region = try bounds(code.boundingBox)
+            let protected = geometry?.touchesMask(region) == true
+            let payload = protected ? "" : (code.payloadStringValue ?? "")
+            return RecognizedLine(text: payload.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "" : payload,
+                                  bounds: region, kind: .code(index + 1, protected: protected))
+        }
+        let lines = try (request.results ?? []).compactMap { observation -> RecognizedLine? in
+            guard let text = observation.topCandidates(1).first?.string, !text.isEmpty else { return nil }
+            let region = try bounds(observation.boundingBox)
+            // A QR finder pattern isn't a line of text, even when OCR thinks it saw characters.
+            guard !symbols.contains(where: { $0.bounds.contains(region.center) }),
+                  geometry?.touchesMask(region) != true else { return nil }
+            return RecognizedLine(text: text, bounds: region)
+        }
+        return RecognizedContent(lines: lines, symbols: symbols)
     }
 }
 
@@ -52,54 +91,68 @@ struct RecognitionView: View {
     @RecognitionState private var joinLines = false
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Label("提取文字与二维码", systemImage: "text.viewfinder").font(.system(size: 17, weight: .semibold))
+            HStack(spacing: 12) {
+                Text("提取文字与二维码").font(.system(size: 20, weight: .semibold))
                 Spacer()
-                Button("完成") { dismiss() }.keyboardShortcut(.cancelAction)
+                StudioLabel("本机识别", systemImage: "lock.shield").foregroundStyle(.secondary)
             }
-            Text("在本机识别当前截图内容，支持中英文。可校对后复制。")
-                .font(.system(size: 12)).foregroundStyle(.secondary)
-            if processing { ProgressView("正在识别…").frame(maxWidth: .infinity, maxHeight: .infinity) }
-            else {
-                TextEditor(text: $text).font(.system(size: 13)).padding(6)
+            if processing {
+                VStack(spacing: 8) {
+                    ProgressView("正在识别文字和二维码…")
+                    Text("首次载入可能需要一些时间。").foregroundStyle(.secondary)
+                }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                TextEditor(text: $text).font(.system(size: 14)).padding(10)
                     .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(.secondary.opacity(0.2)))
-                if let result, !result.codes.isEmpty {
-                    ForEach(Array(result.codes.enumerated()), id: \.offset) { index, value in
-                        HStack { Label("二维码 \(index + 1)", systemImage: "qrcode"); Text(value).lineLimit(1).truncationMode(.middle); Spacer(); Button("复制") { copy(value) } }.font(.system(size: 11))
+                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(CaptureTheme.border))
+                    .accessibilityLabel("识别文字，可编辑")
+                if let result {
+                    if !result.symbols.isEmpty {
+                        RecognitionCodes(values: result.symbols, copy: copy, redact: { redact([$0]) })
+                    }
+                    let count = result.lines.filter(\.isSensitive).count
+                    if count > 0 {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("发现 \(count) 行可能包含敏感信息").fontWeight(.medium)
+                                Text("按整行实色遮挡，可撤销。分享前请检查。").foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button("遮挡这些行") { redact(result.lines.filter(\.isSensitive)) }
+                        }.padding(12).background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
                     }
                 }
-                if let result, result.lines.contains(where: \.isSensitive) {
-                    let count = result.lines.filter(\.isSensitive).count
-                    HStack {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("发现 \(count) 行可能包含敏感信息").font(.system(size: 12, weight: .medium))
-                            Text("按整行实色遮挡，可撤销；分享前请检查。").font(.system(size: 10)).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Button("遮挡这些行") { redact(result) }
-                    }.padding(12).background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
-                }
-                HStack {
-                    Toggle("合并换行", isOn: $joinLines).toggleStyle(.checkbox).font(.system(size: 11))
-                    Spacer()
-                    Text(message).font(.system(size: 11)).foregroundStyle(.secondary)
-                    Button("复制文字") { copy(joinLines ? text.replacingOccurrences(of: "\n", with: " ") : text) }
-                        .buttonStyle(CaptureActionStyle(primary: true)).disabled(text.isEmpty).keyboardShortcut(.defaultAction)
-                }
             }
-        }.padding(24).frame(width: 640, height: 540).background(CaptureTheme.chrome).buttonStyle(CaptureActionStyle()).tint(CaptureTheme.accent)
-        .task(id: document.edits) { await recognize() }
+            HStack(spacing: 8) {
+                Toggle("合并换行", isOn: $joinLines).toggleStyle(.checkbox).disabled(processing)
+                Spacer()
+                Text(message).foregroundStyle(.secondary).lineLimit(2).help(message)
+                Button(processing ? "取消" : "完成") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button {
+                    copy(joinLines ? text.replacingOccurrences(of: "\n", with: " ") : text)
+                } label: { StudioLabel("复制文字", systemImage: "doc.on.doc") }
+                    .buttonStyle(CaptureActionStyle(primary: true)).disabled(processing || text.isEmpty)
+                    .keyboardShortcut(.defaultAction)
+            }
+        }.font(.system(size: 12)).padding(24).frame(width: 640, height: 540)
+            .background(CaptureTheme.chrome).buttonStyle(CaptureActionStyle()).tint(CaptureTheme.accent)
+            .task(id: document.edits) { await recognize() }
     }
     private func recognize() async {
         processing = true; result = nil; text = ""; message = ""
         let edits = document.edits
         do {
-            let image = try await document.rendered(contentOnly: true)
-            let value = try await Task.detached(priority: .userInitiated) { try TextRecognition.recognize(image) }.value
+            let original = document.original
+            let worker = Task.detached(priority: .userInitiated) {
+                let image = try EditedImageRenderer.render(original, edits: edits.recognitionEdits)
+                try Task.checkCancellation()
+                let geometry = RecognitionGeometry(source: CGSize(width: original.width, height: original.height), edits: edits)
+                return try TextRecognition.recognize(image, geometry: geometry)
+            }
+            let value = try await withTaskCancellationHandler(operation: { try await worker.value }, onCancel: { worker.cancel() })
             guard !Task.isCancelled, document.edits == edits else { return }
             result = value; text = value.text
-            if value.text.isEmpty { message = value.codes.isEmpty ? "未识别到文字，请尝试更清晰的截图。" : "已识别二维码。" }
+            if value.text.isEmpty { message = value.symbols.isEmpty ? "未识别到文字，请尝试更清晰的截图。" : "已识别二维码。" }
             processing = false
         } catch {
             guard !Task.isCancelled else { return }
@@ -107,18 +160,42 @@ struct RecognitionView: View {
         }
     }
     private func copy(_ value: String) {
-        pasteboard.clearContents()
-        message = pasteboard.setString(value, forType: .string) ? "已复制" : "复制失败，请重试。"
+        do { try copySelectionText(value, to: pasteboard); message = "已复制" }
+        catch { message = "复制失败，请重试。" }
     }
-    private func redact(_ result: RecognizedContent) {
+    private func redact(_ regions: [RecognizedLine]) {
         var edits = document.edits
-        for line in result.lines where line.isSensitive {
-            let bounds = line.bounds
-            let start = edits.originalPoint(UnitPoint(max(0, bounds.x - 0.004), max(0, bounds.y - 0.005)))
-            let end = edits.originalPoint(UnitPoint(min(1, bounds.x + bounds.width + 0.004), min(1, bounds.y + bounds.height + 0.005)))
-            edits.annotations.append(Annotation(kind: .redact, start: start, end: end))
-        }
-        guard document.setEdits(edits) else { message = document.message ?? "没有可遮挡的行。"; return }
-        document.message = "已遮挡候选行，请检查后再分享；⌘Z 可撤销。"; dismiss()
+        let size = CGSize(width: document.original.width, height: document.original.height)
+        let geometry = RecognitionGeometry(source: size, edits: edits)
+        edits.annotations += regions.map { geometry.redaction($0.protectionBounds) }
+        guard edits.isValid else { message = "最多保留 500 条标记"; return }
+        guard document.setEdits(edits) else { message = document.message ?? "没有可遮挡的内容。"; return }
+        dismiss()
+    }
+}
+
+/// Keep the editor and footer reachable even for a page full of barcodes.
+struct RecognitionCodes: View {
+    let values: [RecognizedLine]
+    let copy: (String) -> Void
+    let redact: (RecognizedLine) -> Void
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(spacing: 8) {
+                ForEach(values) { item in
+                    HStack(spacing: 10) {
+                        StudioLabel(item.codeName, systemImage: "qrcode")
+                            .frame(width: 88, alignment: .leading)
+                        Text(verbatim: item.displayText).lineLimit(1).truncationMode(.middle)
+                            .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                            .help(item.displayText)
+                        Button("实心遮挡") { redact(item) }.accessibilityLabel("遮挡\(item.codeName)")
+                        Button("复制") { copy(item.text) }.disabled(item.text.isEmpty || item.hidden)
+                            .accessibilityLabel("复制\(item.codeName)")
+                    }
+                }
+            }
+        }.frame(height: values.count > 1 ? 72 : 32)
     }
 }

@@ -28,10 +28,12 @@ public struct CaptureOptions: Codable, Equatable, Sendable {
     public var includeCursor = false
     // Optional for settings written before adjustable selection was introduced.
     public var adjustBeforeCapture: Bool? = nil
+    public var fixedSize: CapturePixelSize? = nil
+    public var reviewPrivacy: Bool? = nil
     // Older nil values now resolve to the adjustable workflow; explicit quick mode is preserved.
     public var allowsSelectionAdjustment: Bool { adjustBeforeCapture ?? true }
     public init() {}
-    public var isValid: Bool { [0, 3, 5, 10].contains(delay) }
+    public var isValid: Bool { [0, 3, 5, 10].contains(delay) && (fixedSize?.isValid ?? true) }
 }
 
 public struct AppPreferences: Codable, Equatable, Sendable {
@@ -45,6 +47,11 @@ public struct AppPreferences: Codable, Equatable, Sendable {
     public var saveDirectory: String? = nil
     public var captureOptions: CaptureOptions? = nil
     public var defaultPresetID: String? = nil
+    // A missing preference keeps an older user's pinned preset until an explicit choice.
+    public var followLastPreset: Bool? = nil
+    public var lastPresetID: String? = nil
+    public var followsPresets: Bool { followLastPreset != false }
+    public var nextPresetID: String? { followsPresets ? lastPresetID ?? defaultPresetID : defaultPresetID }
     public var presentation: PresentationOptions? = nil
     public var localHistory: HistoryOptions? = nil
     public var recording: RecordingOptions? = nil
@@ -53,18 +60,29 @@ public struct AppPreferences: Codable, Equatable, Sendable {
 }
 
 public enum PreferencesIO {
+    private static let maximumBytes = 2 * 1024 * 1024
     public static func load(from url: URL) throws -> AppPreferences {
-        let value = try JSONDecoder().decode(AppPreferences.self, from: Data(contentsOf: url))
+        let data = try BoundedFile.read(url, limit: maximumBytes)
+        var value = try JSONDecoder().decode(AppPreferences.self, from: data)
+        // A stale bookmark must not reset the user's unrelated settings.
+        let ids = Set((StylePreset.builtIns + value.customPresets).map(\.id))
+        if let id = value.defaultPresetID, !ids.contains(id) {
+            value.defaultPresetID = StylePreset.builtIns[0].id
+        }
+        if let id = value.lastPresetID, !ids.contains(id) {
+            value.lastPresetID = nil
+        }
         guard valid(value) else { throw CaptureFailure.persistence("设置文件包含无效参数") }
         return value
     }
     public static func valid(_ value: AppPreferences) -> Bool {
         (value.recording?.isValid ?? true) && (value.recording == nil || !value.recording!.shortcut.hasSameKeys(as: value.shortcut)) && (value.presentation?.isValid ?? true) && (value.localHistory?.isValid ?? true) && value.version == 1 && value.activeStyle.isValid && value.shortcut.isValid && (value.captureOptions?.isValid ?? true) &&
         (value.defaultPresetID == nil || (StylePreset.builtIns + value.customPresets).contains(where: { $0.id == value.defaultPresetID })) &&
+        (value.lastPresetID == nil || (StylePreset.builtIns + value.customPresets).contains(where: { $0.id == value.lastPresetID })) &&
         value.customPresets.count <= 100 &&
         Set(value.customPresets.map(\.id)).count == value.customPresets.count &&
         value.customPresets.allSatisfy { preset in
-            !preset.id.isEmpty && !preset.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && preset.name.count <= 40 &&
+            !preset.id.isEmpty && preset.id.utf8.count <= 256 && !preset.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && preset.name.count <= 40 &&
             !preset.isBuiltIn && preset.style.isValid && !StylePreset.builtIns.contains(where: { $0.id == preset.id })
         }
     }
@@ -72,6 +90,8 @@ public enum PreferencesIO {
         guard valid(preferences) else { throw CaptureFailure.persistence("不能保存无效设置") }
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(preferences).write(to: url, options: .atomic)
+        let data = try encoder.encode(preferences)
+        guard data.count <= maximumBytes else { throw CaptureFailure.persistence("设置文件过大，未覆盖原有设置。") }
+        try data.write(to: url, options: .atomic)
     }
 }

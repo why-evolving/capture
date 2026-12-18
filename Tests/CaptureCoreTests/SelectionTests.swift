@@ -92,3 +92,42 @@ func selectionResizePreservesOppositeEdgesAndClamps(_ handle: SelectionHandle) {
     let saved = try JSONDecoder().decode(CaptureOptions.self, from: JSONEncoder().encode(legacy))
     #expect(!saved.allowsSelectionAdjustment && saved.delay == 3 && saved.includeCursor)
 }
+
+@Test func windowPreviewUsesFrontmostVisiblePartNotSmallestFrame() {
+    let front = CaptureWindow(id: 1, title: "", frame: CGRect(x: 10, y: 10, width: 300, height: 200))
+    let hidden = CaptureWindow(id: 2, title: "", frame: CGRect(x: 20, y: 20, width: 80, height: 80))
+    let popover = CaptureWindow(id: 3, title: "", frame: CGRect(x: 55, y: 40, width: 120, height: 110))
+    let stack = [popover, front, hidden]
+    #expect(CaptureWindow.hit(CGPoint(x: 56, y: 41), in: stack) == popover)
+    #expect(CaptureWindow.hit(CGPoint(x: 40, y: 40), in: stack) == front)
+    #expect(CaptureWindow.hit(CGPoint(x: 175, y: 60), in: stack) == front)
+    #expect(CaptureWindow.hit(.zero, in: stack) == nil)
+}
+
+@Test func windowPreviewClipsAtNegativeDisplayOriginBeforeScaling() {
+    let display = CGRect(x: -1280, y: -200, width: 1280, height: 900)
+    let window = CaptureWindow(id: 9, title: "", frame: CGRect(x: -200, y: -230, width: 520, height: 340))
+    let local = window.visiblePart(on: display)
+    #expect(local?.frame == CGRect(x: 1080, y: 0, width: 200, height: 310))
+    #expect(local?.id == 9)
+    #expect(window.visiblePart(on: display.offsetBy(dx: -1280, dy: 0)) == nil)
+    #expect(window.visiblePart(on: display.offsetBy(dx: -198, dy: 0)) == nil)
+    #expect(!CaptureWindow.beginsDrag(from: .zero, to: CGPoint(x: 2, y: 2)))
+    #expect(CaptureWindow.beginsDrag(from: .zero, to: CGPoint(x: 0, y: -3)))
+}
+
+@Test func highlightClipsToRetinaCropUnderPrivacyMasks() throws {
+    let context = try #require(CGContext(data: nil, width: 200, height: 200, bitsPerComponent: 8, bytesPerRow: 0,
+        space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    let frame = try FrozenFrame(image: #require(context.makeImage()), pointSize: CGSize(width:100,height:100))
+    let crop = CGRect(x:20,y:20,width:50,height:50)
+    let highlight = Annotation(kind:.highlight, start:UnitPoint(0.6,0.4), end:UnitPoint(0.1,0.1))
+    let mask = Annotation(kind:.redact, start:UnitPoint(0.25,0.24), end:UnitPoint(0.32,0.3))
+    let edits = frame.edits(for:crop,marks:[mask,highlight])
+    #expect(edits.isValid)
+    #expect(edits.annotations.map(\.kind) == [.highlight,.redact])
+    let clipped = try #require(edits.annotations.first)
+    #expect(clipped.selectionGrid == nil)
+    #expect(clipped.start == UnitPoint(0.8,0.4))
+    #expect(clipped.end == UnitPoint(0,0))
+}

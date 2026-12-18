@@ -14,9 +14,12 @@ jobs:
       - name: Documentation and privacy
         run: |
           python3 scripts/check-docs.py
+          python3 scripts/ui-controls.py --check
           python3 scripts/check-publication.py
       - name: Report validator regression
-        run: python3 scripts/check-native-report.py --self-test
+        run: |
+          python3 scripts/check-native-report.py --self-test
+          python3 scripts/check-experience.py --self-test
       - name: Core tests
         run: zsh scripts/test.sh
       - name: Compile app without private signing credentials

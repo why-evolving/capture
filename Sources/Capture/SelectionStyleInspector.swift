@@ -4,6 +4,8 @@ import CaptureCore
 /// A session-only inspector embedded in the selection bubble. It never owns preferences.
 final class SelectionStyleInspector: NSView, NSTextFieldDelegate {
     static let height: CGFloat = 364
+    private static let splitWidth: CGFloat = 576
+    static func preferredHeight(for width: CGFloat) -> CGFloat { width >= splitWidth ? 208 : height }
     var onChange: ((SelectionAppearance) -> Void)?
     var onReset: (() -> Void)?
     var onClose: (() -> Void)?
@@ -22,7 +24,7 @@ final class SelectionStyleInspector: NSView, NSTextFieldDelegate {
     let border = NSButton(checkboxWithTitle: "细描边", target: nil, action: nil)
     let grain = NSButton(checkboxWithTitle: "背景颗粒", target: nil, action: nil)
     private let colorError = CaptureAlignedLabel(caption: "")
-    private let note = CaptureAlignedLabel(caption: "仅本次截图生效 · 不更改默认预设")
+    private let note = CaptureAlignedLabel(caption: "这里的微调仅用于本次截图")
     let firstChip = NSButton(), secondChip = NSButton()
     private(set) var colorMenu: NSMenu?
     private let sliderLabels = ["留白", "圆角", "阴影", "方向"].map { CaptureAlignedLabel(caption: $0) }
@@ -73,12 +75,12 @@ final class SelectionStyleInspector: NSView, NSTextFieldDelegate {
             label.lineBreakMode = .byTruncatingTail
         }
         colorError.textColor = .systemOrange; colorError.font = .systemFont(ofSize: 10)
-        note.font = .systemFont(ofSize: 10); previewStatus.alignment = .center
+        note.alignment = .center; previewStatus.alignment = .center
         for value in sliderValues { value.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium); value.alignment = .right }
         let views: [NSView] = [enabled, reset, preview, previewStatus, sections, background, firstChip, firstColor, secondChip, secondColor,
             padding, radius, shadowStrength, angle, frameStyle, ratio, border, grain, colorError, note] + sliderLabels + sliderValues
         for view in views {
-            if let control = view as? NSControl, !(control is NSTextField) { control.font = .systemFont(ofSize: 11, weight: .medium); control.controlSize = .small }
+            if let control = view as? NSControl, !(control is NSTextField) { control.font = .systemFont(ofSize: 12, weight: .medium); control.controlSize = .regular }
             addSubview(view)
         }
         apply(model)
@@ -133,7 +135,7 @@ final class SelectionStyleInspector: NSView, NSTextFieldDelegate {
         style.ratio = CanvasRatio.allCases[max(0, ratio.indexOfSelectedItem)]
         style.border = border.state == .on; style.grain = grain.state == .on
         guard style.isValid else { return }
-        model = SelectionAppearance(style: style, enabled: true, name: "自定义")
+        model.style = style; model.enabled = true; model.name = "自定义"
         enabled.state = .on; updateLabels(); onChange?(model)
     }
     @objc private func commitColor() { _ = commitColors(notify: true) }
@@ -194,33 +196,41 @@ final class SelectionStyleInspector: NSView, NSTextFieldDelegate {
     }
     override func layout() {
         super.layout()
-        let width = bounds.width, half = (width - 18) / 2, appearancePage = sections.selectedSegment == 1
-        enabled.frame = CGRect(x: 0, y: 0, width: 200, height: 26)
-        reset.frame = CGRect(x: width - 48, y: 0, width: 48, height: 26)
+        let split = bounds.width >= Self.splitWidth
+        let previewWidth = split ? floor(bounds.width * 0.38) : bounds.width
+        let x = split ? previewWidth + 20 : 0
+        let width = bounds.width - x, half = floor((width - 12) / 2)
+        let second = bounds.width - half
+        let y: CGFloat = split ? 0 : 134
+        let appearancePage = sections.selectedSegment == 1
+
+        enabled.frame = CGRect(x: 0, y: 0, width: previewWidth - 64, height: 30)
+        reset.frame = CGRect(x: previewWidth - 56, y: 0, width: 56, height: 30)
         reset.toolTip = "还原到本次截图开始时的样式"
-        preview.frame = CGRect(x: 0, y: 30, width: width, height: 90)
-        previewStatus.frame = CGRect(x: 8, y: 65, width: width - 16, height: 20)
-        sections.frame = CGRect(x: 0, y: 132, width: width, height: 30)
+        preview.frame = CGRect(x: 0, y: 38, width: previewWidth, height: split ? 132 : 84)
+        previewStatus.frame = CGRect(x: 8, y: preview.frame.midY - 10, width: previewWidth - 16, height: 20)
+        note.frame = CGRect(x: 0, y: split ? 182 : 348, width: previewWidth, height: 16)
+
+        sections.frame = CGRect(x: x, y: y, width: width, height: 30)
         for item in [background, firstChip, secondChip, firstColor, secondColor, angle, grain, colorError, sliderLabels[3], sliderValues[3]] { item.isHidden = appearancePage }
         for item in [padding, radius, shadowStrength, frameStyle, ratio, border, sliderLabels[0], sliderLabels[1], sliderLabels[2], sliderValues[0], sliderValues[1], sliderValues[2]] { item.isHidden = !appearancePage }
-        background.frame = CGRect(x: 0, y: 175, width: width, height: 28)
-        firstChip.frame = CGRect(x: 0, y: 215, width: 25, height: 26)
-        firstColor.frame = CGRect(x: 33, y: 215, width: half - 33, height: 26)
-        secondChip.frame = CGRect(x: half + 18, y: 215, width: 25, height: 26)
-        secondColor.frame = CGRect(x: half + 51, y: 215, width: half - 33, height: 26)
-        colorError.frame = CGRect(x: 0, y: 244, width: width, height: 14)
-        for (index, slider) in [padding, radius, shadowStrength, angle].enumerated() {
-            let x: CGFloat = index < 2 && index % 2 == 1 ? half + 18 : 0
-            let y: CGFloat = index < 2 ? 178 : (index == 2 ? 231 : 269)
-            let available = index < 2 ? half : width
-            sliderLabels[index].frame = CGRect(x: x, y: y, width: available - 65, height: 16)
-            sliderValues[index].frame = CGRect(x: x + available - 65, y: y, width: 65, height: 16)
-            slider.frame = CGRect(x: x, y: y + 20, width: available, height: 22)
+        background.frame = CGRect(x: x, y: y+38, width: width, height: 30)
+        for (column, chip, field) in [(x, firstChip, firstColor), (second, secondChip, secondColor)] {
+            chip.frame = CGRect(x: column, y: y+76, width: 30, height: 30)
+            field.frame = CGRect(x: column+38, y: y+76, width: half-38, height: 30)
         }
-        frameStyle.frame = CGRect(x: 0, y: 285, width: half, height: 29)
-        ratio.frame = CGRect(x: half + 18, y: 285, width: half, height: 29)
-        border.frame = CGRect(x: 0, y: 320, width: half, height: 20)
-        grain.frame = CGRect(x: 0, y: 318, width: width, height: 20)
-        note.frame = CGRect(x: 0, y: 348, width: width, height: 16)
+        colorError.frame = CGRect(x: x, y: y+108, width: width, height: 14)
+        for (index, slider) in [padding, radius, shadowStrength, angle].enumerated() {
+            let column = index == 1 ? second : x
+            let row = y + (index < 2 ? 38 : (index == 2 ? 86 : 124))
+            let available = index < 2 ? half : width
+            sliderLabels[index].frame = CGRect(x: column, y: row, width: available - 60, height: 16)
+            sliderValues[index].frame = CGRect(x: column + available - 60, y: row, width: 60, height: 16)
+            slider.frame = CGRect(x: column, y: row + 18, width: available, height: 22)
+        }
+        frameStyle.frame = CGRect(x: x, y: y+134, width: half, height: 30)
+        ratio.frame = CGRect(x: second, y: y+134, width: half, height: 30)
+        border.frame = CGRect(x: x, y: y+174, width: half, height: 28)
+        grain.frame = CGRect(x: x, y: y+174, width: width, height: 28)
     }
 }

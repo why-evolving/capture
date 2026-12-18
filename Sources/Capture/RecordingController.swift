@@ -13,7 +13,7 @@ final class RecordingController: NSObject, ObservableObject, NSWindowDelegate {
   }
   @Published var options: RecordingOptions {
     didSet {
-      if options.isValid { store.update { $0.recording = options } }
+      if handoff == nil && options.isValid { store.update { $0.recording = options } }
       if phase == .selecting { selection.updateRecordingAdjustment(effectiveAdjustment) }
     }
   }
@@ -24,10 +24,20 @@ final class RecordingController: NSObject, ObservableObject, NSWindowDelegate {
   @Published private(set) var target: ScreenSelection?
   @Published private(set) var devices: [AVCaptureDevice] = []
   @Published private(set) var recent: [RecordingEntry] = []
+  @Published var showingRecent = false
+  private var refreshID = UUID()
   @Published private(set) var result: RecordingEntry?
   @Published private(set) var resultInfo = ""
+  @Published private(set) var resultDuration = 0.0
+  @Published var editingClip: RecordingClip?
+  @Published private(set) var clipProblem: String?
+  private var clipTask: Task<Void, Never>?
   @Published private(set) var fileBusy = false
+  @Published private(set) var copyFeedback: String?
+  private var previewID = UUID()
+  var activeOptions: RecordingOptions { entry?.options ?? options.effective }
   let store: AppStore
+  let clipboard: NSPasteboard
   let root: URL
   struct CapturePlan {
     let filter: SCContentFilter
@@ -40,17 +50,36 @@ final class RecordingController: NSObject, ObservableObject, NSWindowDelegate {
   var canBegin: (() -> Bool)?
   var onChange: (() -> Void)?
   var onShortcut: ((Shortcut) -> String?)?
-  struct SelectionContext {
-    let frames: [CGDirectDisplayID: FrozenFrame]
-    let windows: [CaptureWindow]
-  }
+  typealias SelectionContext = ScreenCaptureService.FrozenDesktop
   var selectionContext: (() async throws -> SelectionContext)?
   @Published private(set) var quickReady = false
-  @Published private(set) var quickLabel = "拖动框选录屏范围"
+  private var handoff: (original: RecordingOptions, onReturn: () -> Void)?
+  var fromScreenshot: Bool { handoff != nil }
+  var quickLabel: String {
+    if quickReady, let screen = quickScreen {
+      let scale = screen.backingScaleFactor
+      guard
+        let size = options.outputSize(
+          source: CGSize(
+            width: quickRectangle.width * scale, height: quickRectangle.height * scale))
+      else { return "选区过窄，请放大范围" }
+      if fromScreenshot {
+        return "\(Int(size.width)) × \(Int(size.height)) px · 开始后录制实时画面"
+      }
+      let hint = options.scope == .window ? "跟随窗口" : "拖动移动或缩放"
+      return "输出 \(Int(size.width)) × \(Int(size.height)) px · \(hint) · ↩ 开始"
+    }
+    let action = options.scope == .window ? "点选窗口" : "拖动框选"
+    let start =
+      effectiveAdjustment
+      ? "可调整范围，回车开始"
+      : (options.countdown == 0 ? "立即录制" : "\(options.countdown) 秒倒计时后录制")
+    return "\(action) · \(start) · Esc 取消"
+  }
   @Published var quickMore = false { didSet { positionQuickPanel() } }
   private(set) var quickEntry = false
   private var adjustmentOverride = false
-  var effectiveAdjustment: Bool { adjustmentOverride || options.allowsRecordingAdjustment }
+  var effectiveAdjustment: Bool { fromScreenshot || adjustmentOverride || options.allowsRecordingAdjustment }
   private let selection = SelectionController()
   private var quickPanel: SelectionPanel?
   private var quickScreen: NSScreen?
@@ -71,6 +100,8 @@ final class RecordingController: NSObject, ObservableObject, NSWindowDelegate {
   private var task: Task<Void, Never>?
   private var session: UUID?
   private var timer: Timer?
+  let signals = RecordingMeters()
+  let demo = RecordingDemo()
   private var workspaceObserver: NSObjectProtocol?
   private var screenObserver: NSObjectProtocol?
   private var deviceObserver: NSObjectProtocol?
@@ -90,7 +121,7 @@ final class RecordingController: NSObject, ObservableObject, NSWindowDelegate {
     case .starting: "正在启动"
     case .recording: "正在录制"
     case .paused: "已暂停"
-    case .finishing: "正在保存"
+    case .finishing: activeOptions.isGIF ? "正在生成 GIF" : "正在保存"
     }
   }
   var elapsedLabel: String { Self.timeLabel(seconds) }
@@ -100,17 +131,8 @@ final class RecordingController: NSObject, ObservableObject, NSWindowDelegate {
       ? String(format: "%d:%02d:%02d", n / 3600, n / 60 % 60, n % 60)
       : String(format: "%02d:%02d", n / 60, n % 60)
   }
-  var targetLabel: String {
-    guard let target else { return options.scope == .display ? "开始时录制鼠标所在屏幕" : "尚未选择范围" }
-    let size =
-      options.outputSize(
-        source: CGSize(
-          width: target.rectangle.width * target.scale,
-          height: target.rectangle.height * target.scale)) ?? .zero
-    return
-      "\(target.windowID == nil ? options.scope.label : "窗口") · \(Int(size.width)) × \(Int(size.height)) px"
-  }
-  init(store: AppStore, root: URL? = nil) {
+  init(store: AppStore, root: URL? = nil, clipboard: NSPasteboard = .general) {
+    self.clipboard = clipboard
     self.store = store
     self.root = root ?? RecordingFiles.defaultRoot
     options =
@@ -119,22 +141,36 @@ final class RecordingController: NSObject, ObservableObject, NSWindowDelegate {
     super.init()
   }
   private func changed() { onChange?() }
-  func refreshDevices() { devices = RecordingEngine.devices() }
+  func selectFormat(_ format: RecordingFormat) {
+    guard !isBusy || phase == .selecting, options.isGIF != (format == .gif) else { return }
+    options.format = format
+    if error?.contains("麦克风") == true { error = nil }
+    quickMore = false
+    refreshDevices()
+    if phase == .selecting { selection.activateRecordingSelection() }
+    changed()
+  }
+  func refreshDevices() { devices = options.isGIF ? [] : RecordingEngine.devices() }
   func refreshRecent() {
+    let request = UUID()
+    refreshID = request
     let root = root
     Task {
       do {
         let clips = try await Task.detached { try RecordingFiles.entries(root: root) }.value
-        recent = clips
-      } catch { self.error = error.localizedDescription }
+        if refreshID == request { recent = clips }
+      } catch {
+        if refreshID == request { self.error = error.localizedDescription }
+      }
     }
   }
-  func showSetup() {
+  func showSetup(recent: Bool = false) {
     if isBusy {
       showActiveControls()
       return
     }
     phase = .configuring
+    showingRecent = recent
     changed()
     refreshDevices()
     refreshRecent()
@@ -144,11 +180,11 @@ final class RecordingController: NSObject, ObservableObject, NSWindowDelegate {
       return
     }
     let window = NSWindow(
-      contentRect: CGRect(x: 0, y: 0, width: 600, height: 720),
+      contentRect: CGRect(x: 0, y: 0, width: 600, height: 620),
       styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false
     )
     window.title = "录制屏幕"
-    window.minSize = CGSize(width: 560, height: 620)
+    window.contentMinSize = CGSize(width: 560, height: 620)
     window.isReleasedWhenClosed = false
     window.delegate = self
     window.contentView = NSHostingView(rootView: RecordingSetupView(controller: self))
@@ -184,16 +220,48 @@ final class RecordingController: NSObject, ObservableObject, NSWindowDelegate {
       showHUD()
     }
   }
+  /// Import geometry only. The screenshot owner keeps the frozen document until recording starts.
+  @discardableResult
+  func beginFromSelection(_ source: ScreenSelection, format: RecordingFormat,
+                          onReturn: @escaping () -> Void) -> Bool {
+    guard !isBusy, !fileBusy, handoff == nil, canBegin?() ?? true else { return false }
+    guard CGPreflightScreenCaptureAccess(), source.marks.isEmpty, !source.rectangle.isEmpty,
+      let screen = NSScreen.screens.first(where: {
+        ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
+          == source.displayID
+      }), screen.frame == source.screen.frame, screen.backingScaleFactor == source.scale,
+      CGRect(origin: .zero, size: screen.frame.size).contains(source.rectangle)
+    else { return false }
+    let area = ScreenSelection(displayID: source.displayID, rectangle: source.rectangle,
+      scale: source.scale, screen: screen)
+    handoff = (options, onReturn)
+    options.scope = .area
+    options.format = format
+    beginQuick(forceAdjustment: true, restoring: area)
+    guard phase == .selecting else { endHandoff(); return false }
+    return true
+  }
+  private func endHandoff(returning: Bool = false) {
+    guard let previous = handoff else { return }
+    options = previous.original
+    handoff = nil
+    adjustmentOverride = false
+    if !isRecording { target = nil }
+    if returning { previous.onReturn() }
+  }
   func beginQuick(
     forceAdjustment: Bool = false, restoring: ScreenSelection? = nil, preserveError: Bool = false
   ) {
-    guard !isBusy, canBegin?() ?? true else { return }
+    guard !isBusy, !fileBusy, canBegin?() ?? true else { return }
     store.refreshPermission()
     guard store.permissionGranted else {
       error = "需要屏幕录制权限，请在系统设置中允许Capture。"
+      demo.end()
+      endHandoff()
       showSetup()
       return
     }
+    previewID = UUID()
     quickEntry = true
     adjustmentOverride = forceAdjustment
     quickReady = false
@@ -243,6 +311,16 @@ final class RecordingController: NSObject, ObservableObject, NSWindowDelegate {
           context = SelectionContext(frames: frozen.frames, windows: frozen.windows)
         }
         guard session == token, !Task.isCancelled else { return }
+        if fromScreenshot, let restoring {
+          guard let frame = context.frames[restoring.displayID],
+            frame.pointSize == restoring.screen.frame.size,
+            abs(frame.scale - restoring.scale) < 0.02,
+            NSScreen.screens.contains(where: {
+              ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?
+                .uint32Value == restoring.displayID && $0.frame == restoring.screen.frame
+            })
+          else { throw RecordingError.message("屏幕范围已变化，请重新框选。") }
+        }
         showQuickPanel()
         selection.begin(
           windows: context.windows, windowMode: options.scope == .window,
@@ -263,6 +341,8 @@ final class RecordingController: NSObject, ObservableObject, NSWindowDelegate {
           owner.phase = .configuring
           guard let selected else {
             owner.quickEntry = false
+            owner.demo.end()
+            owner.endHandoff(returning: true)
             owner.changed()
             return
           }
@@ -280,13 +360,18 @@ final class RecordingController: NSObject, ObservableObject, NSWindowDelegate {
         self.error = error.localizedDescription
         closeQuickPanel()
         quickEntry = false
+        demo.end()
+        // Reuse the captured still after a failed asynchronous freeze. A synchronous refusal
+        // is handled by beginFromSelection's caller and must never call this path twice.
+        let returning = fromScreenshot
+        endHandoff(returning: returning)
         changed()
-        showSetup()
+        if !returning { showSetup() }
       }
     }
   }
   func chooseQuickScope(_ scope: RecordingScope) {
-    guard phase == .selecting else { return }
+    guard phase == .selecting, scope != options.scope else { return }
     let currentScreen = quickScreen
     options.scope = scope
     selection.updateRecordingMode(window: scope == .window)
@@ -296,7 +381,7 @@ final class RecordingController: NSObject, ObservableObject, NSWindowDelegate {
     }
   }
   func setRecordingAdjustmentDefault(_ adjusted: Bool) {
-    guard !isBusy || phase == .selecting else { return }
+    guard !fromScreenshot, !isBusy || phase == .selecting else { return }
     adjustmentOverride = false
     options.adjustBeforeRecording = adjusted
     if phase == .selecting {
@@ -332,11 +417,6 @@ final class RecordingController: NSObject, ObservableObject, NSWindowDelegate {
       options.scope = .area
     }
     if ready, options.scope == .window, !windowMode { options.scope = .area }
-    quickLabel =
-      ready
-      ? "\(Int(rect.width*screen.backingScaleFactor)) × \(Int(rect.height*screen.backingScaleFactor)) px · 框内拖动移动，边角缩放，回车开始"
-      : (effectiveAdjustment
-        ? "拖动框选，调整后回车开始 · Esc取消" : "拖动框选，松手后\(options.countdown == 0 ? "立即录制":"倒计时录制") · Esc取消")
     positionQuickPanel()
   }
   private func showQuickPanel() {
@@ -401,7 +481,7 @@ final class RecordingController: NSObject, ObservableObject, NSWindowDelegate {
     quickPanel = nil
   }
   func start() {
-    guard !isBusy, canBegin?() ?? true else { return }
+    guard !isBusy, !fileBusy, canBegin?() ?? true else { return }
     if options.scope != .display && target == nil {
       selectTarget()
       return
@@ -409,14 +489,19 @@ final class RecordingController: NSObject, ObservableObject, NSWindowDelegate {
     store.refreshPermission()
     guard store.permissionGranted else {
       error = "需要屏幕录制权限，请在系统设置中允许Capture。"
+      demo.end()
+      endHandoff()
+      showSetup()
       return
     }
     phase = .authorizing
+    seconds = 0
     error = nil
     changed()
     let token = UUID()
     session = token
-    let options = options
+    previewID = UUID()
+    let options = options.effective
     let root = root
     task = Task {
       do {
@@ -475,10 +560,7 @@ final class RecordingController: NSObject, ObservableObject, NSWindowDelegate {
           await engine.cancel()
           return
         }
-        phase = .recording
-        changed()
-        installObservers()
-        beginTimer()
+        monitor(engine, entry: prepared, token: token)
       } catch {
         guard session == token else { return }
         if let engine { await engine.cancel() }
@@ -504,6 +586,26 @@ final class RecordingController: NSObject, ObservableObject, NSWindowDelegate {
       }
     }
   }
+  /// Observe an already running writer. The input can be a live stream or generated frames.
+  func monitor(_ engine: RecordingEngine, entry: RecordingEntry, token: UUID) {
+    guard engine.writer != nil, self.engine == nil || self.engine === engine else { return }
+    self.entry = entry
+    self.engine = engine
+    session = token
+    resultWindow?.close()
+    result = nil
+    seconds = 0
+    phase = .recording
+    endHandoff()
+    changed()
+    showHUD()
+    signals.begin(writer: engine.writer, options: entry.options)
+    demo.begin(writer: engine.writer, target: target, controls: hud,
+      reduced: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        || store.preferences.presentation?.reduceMotion == true)
+    installObservers()
+    beginTimer()
+  }
   private func makePlan(options: RecordingOptions, target: ScreenSelection?) async throws
     -> CapturePlan
   {
@@ -521,6 +623,9 @@ final class RecordingController: NSObject, ObservableObject, NSWindowDelegate {
         let n = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber,
         let display = content.displays.first(where: { $0.displayID == n.uint32Value })
       else { throw RecordingError.message("所选屏幕已不可用。") }
+      self.target = ScreenSelection(displayID: display.displayID,
+        rectangle: CGRect(origin: .zero, size: screen.frame.size), scale: screen.backingScaleFactor,
+        screen: screen)
       filter = SCContentFilter(
         display: display,
         excludingApplications: content.applications.filter {
@@ -579,15 +684,19 @@ final class RecordingController: NSObject, ObservableObject, NSWindowDelegate {
     resetPreparation()
     quickEntry = false
     adjustmentOverride = false
+    demo.end()
+    endHandoff(returning: true)
     if !wasQuick { showSetup() }
   }
   func togglePause() {
     guard isRecording else { return }
     if phase == .recording {
+      demo.pause(true)
       engine?.writer?.pause()
       phase = .paused
     } else {
       engine?.writer?.resume()
+      demo.pause(false)
       phase = .recording
     }
     changed()
@@ -595,6 +704,8 @@ final class RecordingController: NSObject, ObservableObject, NSWindowDelegate {
   func finish(reason: String? = nil) async {
     guard isRecording, let engine, let entry else { return }
     phase = .finishing
+    signals.end()
+    demo.end()
     changed()
     removeObservers()
     timer?.invalidate()
@@ -607,7 +718,8 @@ final class RecordingController: NSObject, ObservableObject, NSWindowDelegate {
         ).write(to: entry.directory.appendingPathComponent("recording-info.json"), options: .atomic)
       }.value
       self.engine = nil
-      let missingMic = options.microphone && (telemetry["microphoneBuffers"] as? Int ?? 0) == 0
+      let missingMic =
+        entry.options.microphone && (telemetry["microphoneBuffers"] as? Int ?? 0) == 0
       let overloaded = (telemetry["droppedBuffers"] as? Int ?? 0) > 0
       let warning =
         missingMic ? "没有收到麦克风音频，请检查设备后重试。" : (overloaded ? "系统繁忙，部分画面或声音可能缺失，请回放检查。" : nil)
@@ -626,13 +738,16 @@ final class RecordingController: NSObject, ObservableObject, NSWindowDelegate {
       session = nil
       phase = .configuring
       hud?.orderOut(nil)
-      self.error = "\(error.localizedDescription) 原片保留在最近录屏，可尝试重新导出。"
+      self.error = "\(error.localizedDescription) 原片保留在最近作品，可尝试重新导出。"
       changed()
-      showSetup()
+      showSetup(recent: true)
     }
   }
   func retry(_ entry: RecordingEntry) {
-    guard !isBusy else { return }
+    guard !isBusy, !fileBusy else { return }
+    previewID = UUID()
+    self.entry = entry
+    seconds = 0
     phase = .finishing
     error = nil
     changed()
@@ -640,17 +755,19 @@ final class RecordingController: NSObject, ObservableObject, NSWindowDelegate {
     Task {
       do {
         let completed = try await RecordingFiles.finish(entry)
+        self.entry = nil
         phase = .completed
         hud?.orderOut(nil)
         changed()
         await showResult(completed)
         refreshRecent()
       } catch {
+        self.entry = nil
         phase = .configuring
         hud?.orderOut(nil)
         self.error = error.localizedDescription
         changed()
-        showSetup()
+        showSetup(recent: true)
       }
     }
   }
@@ -659,18 +776,28 @@ final class RecordingController: NSObject, ObservableObject, NSWindowDelegate {
       retry(entry)
       return
     }
+    guard !isBusy, !fileBusy else { return }
+    if showingRecent && phase == .configuring { error = nil }
+    let preview = UUID()
+    previewID = preview
     do {
-      let info = try await RecordingFiles.inspect(entry.url)
+      let info = try await RecordingFiles.inspect(entry)
+      guard preview == previewID, !isBusy else { return }
+      copyFeedback = nil
       result = entry
+      resultDuration = info.duration
+      let duration =
+        entry.options.isGIF
+        ? String(format: "%.2f 秒", info.duration) : Self.timeLabel(info.duration)
       resultInfo =
-        "\(Self.timeLabel(info.duration)) · \(Int(info.size.width)) × \(Int(info.size.height)) · \(ByteCountFormatter.string(fromByteCount:info.bytes,countStyle:.file)) · \(entry.options.audioLabel)"
+        "\(duration) · \(Int(info.size.width)) × \(Int(info.size.height)) · \(ByteCountFormatter.string(fromByteCount:info.bytes,countStyle:.file)) · \(entry.options.audioLabel)"
       resultWindow?.close()
       let window = NSWindow(
         contentRect: CGRect(x: 0, y: 0, width: 760, height: 570),
         styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered,
         defer: false)
-      window.title = "录屏已完成"
-      window.minSize = CGSize(width: 620, height: 480)
+      window.title = entry.options.isGIF ? "GIF 已完成" : "录屏已完成"
+      window.contentMinSize = CGSize(width: 620, height: 480)
       window.isReleasedWhenClosed = false
       window.delegate = self
       window.contentView = NSHostingView(
@@ -680,19 +807,53 @@ final class RecordingController: NSObject, ObservableObject, NSWindowDelegate {
       NSApp.activate(ignoringOtherApps: true)
       resultWindow = window
     } catch {
+      guard preview == previewID, !isBusy else { return }
       self.error = error.localizedDescription
-      showSetup()
+      showSetup(recent: true)
     }
+  }
+  func beginClip(_ entry: RecordingEntry) {
+    guard result == entry, entry.completed, !entry.options.isGIF, !fileBusy, !isBusy else { return }
+    clipProblem = nil
+    editingClip = RecordingClip(duration: resultDuration)
+  }
+  func exportClip(_ clip: RecordingClip, from entry: RecordingEntry) {
+    guard clipTask == nil, !fileBusy, !isBusy, result == entry, editingClip == clip,
+      clip.isValid(for: resultDuration) else { return }
+    fileBusy = true
+    clipProblem = nil
+    let preview = previewID
+    clipTask = Task {
+      let outcome: Result<RecordingEntry, Error>
+      do {
+        let copy = try await RecordingFiles.exportClip(clip, from: entry, root: root)
+        outcome = .success(copy)
+      } catch { outcome = .failure(error) }
+      fileBusy = false
+      clipTask = nil
+      guard preview == previewID, result == entry, !Task.isCancelled, editingClip != nil else { return }
+      switch outcome {
+      case .success(let copy):
+        editingClip = nil
+        refreshRecent()
+        await showResult(copy)
+      case .failure(let error):
+        clipProblem = error.localizedDescription
+      }
+    }
+  }
+  func cancelClip() {
+    if let clipTask { clipTask.cancel() } else { editingClip = nil }
+    clipProblem = nil
   }
   func saveResult(_ entry: RecordingEntry) {
     guard entry.completed, !fileBusy else { return }
     fileBusy = true
     let panel = NSSavePanel()
     savePanel = panel
-    panel.allowedContentTypes = [.mpeg4Movie]
-    panel.nameFieldStringValue =
-      "录屏-\(entry.created.formatted(.iso8601.year().month().day().dateSeparator(.dash))).mp4"
-    panel.title = "保存录屏"
+    panel.allowedContentTypes = [entry.options.isGIF ? .gif : .mpeg4Movie]
+    panel.nameFieldStringValue = entry.suggestedName
+    panel.title = entry.options.isGIF ? "保存 GIF" : "保存录屏"
     panel.begin { [weak self] response in
       guard let self else { return }
       self.savePanel = nil
@@ -710,10 +871,31 @@ final class RecordingController: NSObject, ObservableObject, NSWindowDelegate {
       }
     }
   }
-  func copyResult(_ entry: RecordingEntry, board: NSPasteboard = .general) {
+  func copyResult(_ entry: RecordingEntry, board: NSPasteboard? = nil) {
+    let board = board ?? clipboard
     guard entry.completed, !fileBusy else { return }
-    board.clearContents()
-    if !board.writeObjects([entry.url as NSURL]) { error = "文件复制失败，请重试。" }
+    copyFeedback = nil
+    if !entry.options.isGIF {
+      do {
+        try RecordingFiles.copyToPasteboard(entry, board: board)
+        copyFeedback = "文件已复制"
+      } catch { self.error = error.localizedDescription }
+      return
+    }
+    fileBusy = true
+    let preview = previewID
+    Task {
+      defer { fileBusy = false }
+      do {
+        try await RecordingFiles.copyGIFToPasteboard(entry, board: board)
+        guard preview == previewID else { return }
+        copyFeedback =
+          board.types?.contains(.init(UTType.gif.identifier)) == true
+          ? "动图已复制" : "文件已复制"
+      } catch {
+        if preview == previewID { self.error = error.localizedDescription }
+      }
+    }
   }
   func delete(_ entry: RecordingEntry) {
     guard !isBusy, !fileBusy else { return }
@@ -737,6 +919,7 @@ final class RecordingController: NSObject, ObservableObject, NSWindowDelegate {
   }
   func showHUD() {
     if let hud {
+      if !hud.isVisible { positionHUD(hud) }
       hud.orderFrontRegardless()
       return
     }
@@ -747,27 +930,46 @@ final class RecordingController: NSObject, ObservableObject, NSWindowDelegate {
     panel.isOpaque = false
     panel.backgroundColor = .clear
     panel.hasShadow = true
-    panel.level = .floating
+    panel.level = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1)
     panel.hidesOnDeactivate = false
     panel.isMovableByWindowBackground = true
     panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
     panel.contentView = NSHostingView(rootView: RecordingHUD(controller: self))
     panel.center()
-    if let screen = NSScreen.main {
-      panel.setFrameOrigin(
-        CGPoint(x: screen.visibleFrame.midX - 255, y: screen.visibleFrame.minY + 26))
-    }
+    positionHUD(panel)
     panel.orderFrontRegardless()
     hud = panel
   }
+  private func positionHUD(_ panel: NSPanel) {
+    guard let screen = target?.screen ?? quickScreen ?? NSScreen.main else { return }
+    let visible = screen.visibleFrame.insetBy(dx: 12, dy: 14)
+    let size = panel.frame.size
+    var origin = CGPoint(x: visible.midX - size.width / 2, y: visible.minY)
+    if let target {
+      let rect = CGRect(
+        x: screen.frame.minX + target.rectangle.minX,
+        y: screen.frame.maxY - target.rectangle.maxY,
+        width: target.rectangle.width, height: target.rectangle.height)
+      if rect.intersects(CGRect(origin: origin, size: size)),
+        rect.minY - visible.minY < visible.maxY - rect.maxY
+      {
+        origin.y = visible.maxY - size.height
+      }
+    }
+    panel.setFrameOrigin(origin)
+  }
   private func beginTimer() {
     timer?.invalidate()
-    timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+    pollCount = 0
+    let timer = Timer(timeInterval: activeOptions.isGIF ? 0.2 : 0.5, repeats: true) {
+      [weak self] _ in
       MainActor.assumeIsolated {
         guard let self, self.isRecording else { return }
         self.poll()
       }
     }
+    self.timer = timer
+    RunLoop.main.add(timer, forMode: .common)
   }
   private var polling = false
   private var pollCount = 0
@@ -780,15 +982,22 @@ final class RecordingController: NSObject, ObservableObject, NSWindowDelegate {
     Task {
       defer { polling = false }
       let elapsed = await writer.elapsed()
+      guard session == token, isRecording else { return }
+      let options = activeOptions
+      seconds = min(elapsed, options.durationLimit)
+      changed()
+      if options.isGIF, elapsed >= options.durationLimit {
+        await finish()
+        return
+      }
+      if options.isGIF, !pollCount.isMultiple(of: 5) { return }
       let free = await Task.detached { RecordingFiles.freeBytes(at: root) }.value
       guard session == token, isRecording else { return }
-      seconds = elapsed
-      changed()
       if let reason = RecordingLimits.stopReason(seconds: elapsed, freeBytes: free) {
         await finish(reason: reason)
         return
       }
-      if pollCount % 4 == 0, let id = target?.windowID {
+      if pollCount.isMultiple(of: options.isGIF ? 10 : 4), let id = target?.windowID {
         do {
           let content = try await SCShareableContent.excludingDesktopWindows(
             false, onScreenWindowsOnly: false)
@@ -816,9 +1025,10 @@ final class RecordingController: NSObject, ObservableObject, NSWindowDelegate {
       forName: AVCaptureDevice.wasDisconnectedNotification, object: nil, queue: .main
     ) { [weak self] notification in
       Task { @MainActor in
-        guard let self, self.options.microphone,
+        guard let self, self.activeOptions.microphone,
           let device = notification.object as? AVCaptureDevice,
-          self.options.microphoneID == nil || self.options.microphoneID == device.uniqueID
+          self.activeOptions.microphoneID == nil
+            || self.activeOptions.microphoneID == device.uniqueID
         else { return }
         await self.finish(reason: "麦克风已断开，已停止并保留录屏。")
       }
@@ -858,13 +1068,17 @@ final class RecordingController: NSObject, ObservableObject, NSWindowDelegate {
       await finish()
       return !isBusy
     }
-    if isBusy { cancelPreparation() }
+    if isBusy { endHandoff(); cancelPreparation() }
     return !fileBusy
   }
   func shutdown() {
+    previewID = UUID()
     session = nil
+    endHandoff()
     task?.cancel()
     timer?.invalidate()
+    signals.end()
+    demo.end()
     removeObservers()
     selection.cancel()
     closeQuickPanel()
@@ -875,7 +1089,14 @@ final class RecordingController: NSObject, ObservableObject, NSWindowDelegate {
   }
   func windowShouldClose(_ sender: NSWindow) -> Bool { sender !== setupWindow || !isBusy }
   func windowWillClose(_ notification: Notification) {
-    if let window = notification.object as? NSWindow, window === setupWindow { setupWindow = nil }
-    if let window = notification.object as? NSWindow, window === resultWindow { resultWindow = nil }
+    if let window = notification.object as? NSWindow, window === setupWindow {
+      if !isBusy { demo.end() }
+      setupWindow = nil
+    }
+    if let window = notification.object as? NSWindow, window === resultWindow {
+      clipTask?.cancel()
+      editingClip = nil
+      resultWindow = nil
+    }
   }
 }

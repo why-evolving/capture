@@ -128,7 +128,7 @@ enum InteractionChecks {
         pins.closeAll()
         try require(pins.show(source, document: document, app: app), "关闭置顶后没有释放数量限制")
         pins.closeAll()
-        try require(app.copyPinnedImage(source), "复制置顶快照失败")
+        try require(await app.copyPinnedImage(source), "复制置顶快照失败")
         try require(try board.data(forType: .png) == StyleCompositor.encode(source), "置顶复制改变了原快照")
 
         app.importClipboard()

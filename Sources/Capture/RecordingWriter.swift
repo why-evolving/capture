@@ -7,7 +7,7 @@ import ScreenCaptureKit
 final class RecordingWriter: NSObject, SCStreamOutput, AVCaptureAudioDataOutputSampleBufferDelegate,
   @unchecked Sendable
 {
-  enum Source: Hashable { case video, computer, microphone }
+  enum Source: Hashable, Sendable { case video, computer, microphone }
   let queue = DispatchQueue(label: "Capture.recording.writer", qos: .userInitiated)
   private let writer: AVAssetWriter
   private let video: AVAssetWriterInput
@@ -17,17 +17,23 @@ final class RecordingWriter: NSObject, SCStreamOutput, AVCaptureAudioDataOutputS
   private var lastTimes: [Source: Double] = [:]
   private var lastVideo: CMSampleBuffer?
   private var latestObservedVideo: CMSampleBuffer?
+  private let durationLimit: Double
   private var accepting = true
   private var failure: Error?
   private var frameCount = 0
   private var statuses: [Int: Int] = [:]
   private var audioCounts = [0, 0]
+  private var signals: [Source: RecordingSignal] = [:]
+  private var cues: [RecordingCue] = []
+  private let compositor = RecordingCueCompositor()
   private var dropped = 0
   private let fps: Int
   var onFailure: ((Error) -> Void)?
   var onProgress: ((Double) -> Void)?
   init(url: URL, size: CGSize, options: RecordingOptions) throws {
-    fps = options.framesPerSecond
+    let options = options.effective
+    fps = options.captureFPS
+    durationLimit = options.durationLimit
     writer = try AVAssetWriter(outputURL: url, fileType: .mov)
     writer.movieFragmentInterval = CMTime(seconds: 1, preferredTimescale: 600)
     video = AVAssetWriterInput(
@@ -36,7 +42,8 @@ final class RecordingWriter: NSObject, SCStreamOutput, AVCaptureAudioDataOutputS
         AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: Int(size.width),
         AVVideoHeightKey: Int(size.height),
         AVVideoCompressionPropertiesKey: [
-          AVVideoAverageBitRateKey: Int(size.width * size.height * Double(fps) * 0.12),
+          AVVideoAverageBitRateKey: max(
+            160_000, Int(size.width * size.height * Double(fps) * (options.isGIF ? 0.36 : 0.12))),
           AVVideoExpectedSourceFrameRateKey: fps, AVVideoMaxKeyFrameIntervalKey: fps * 2,
         ],
       ])
@@ -101,7 +108,9 @@ final class RecordingWriter: NSObject, SCStreamOutput, AVCaptureAudioDataOutputS
     let original = CMSampleBufferGetPresentationTimeStamp(sample).seconds
     guard original.isFinite else { return }
     if source == .video { timeline.begin(at: original) }
-    guard let time = timeline.mapped(original), time > (lastTimes[source] ?? -1) else { return }
+    guard let time = timeline.mapped(original), time > (lastTimes[source] ?? -1),
+      time < durationLimit
+    else { return }
     let input = source == .video ? video : (source == .computer ? computer : microphone)
     guard let input else { return }
     guard input.isReadyForMoreMediaData else {
@@ -109,11 +118,17 @@ final class RecordingWriter: NSObject, SCStreamOutput, AVCaptureAudioDataOutputS
       return
     }
     do {
-      let shifted = try Self.retime(sample, offset: original - time)
+      let media: CMSampleBuffer
+      if source == .video {
+        media = try compositor.composite(sample, cues: cues, now: original)
+      } else {
+        media = try signals[source, default: .init()].process(sample)
+      }
+      let shifted = try Self.retime(media, offset: original - time)
       guard input.append(shifted) else { throw writer.error ?? RecordingError.message("录屏写入失败。") }
       lastTimes[source] = time
       if source == .video {
-        lastVideo = sample
+        lastVideo = media
         frameCount += 1
         onProgress?(time)
       } else {
@@ -124,8 +139,31 @@ final class RecordingWriter: NSObject, SCStreamOutput, AVCaptureAudioDataOutputS
       onFailure?(error)
     }
   }
+  /// Static screen content may not produce new SCStream frames. Draw each change from the clean
+  /// source and explicitly write the clean frame when a transient mark expires.
+  func display(_ cues: [RecordingCue], at time: Double) {
+    queue.async {
+      guard self.accepting, self.timeline.pausedAt == nil else { return }
+      self.cues = cues
+      guard let raw = self.latestObservedVideo, self.timeline.mapped(time) != nil,
+        let copy = try? Self.retime(raw, offset: raw.presentationTimeStamp.seconds - time)
+      else { return }
+      self.append(copy, source: .video)
+    }
+  }
+  func setMuted(_ muted: Bool, source: Source,
+    at time: Double = CMClockGetTime(CMClockGetHostTimeClock()).seconds) {
+    guard source != .video else { return }
+    queue.async { self.signals[source, default: .init()].setMuted(muted, at: time) }
+  }
+  func meters(at time: Double = CMClockGetTime(CMClockGetHostTimeClock()).seconds) async
+    -> [Source: RecordingSignal] {
+    await withCheckedContinuation { c in
+      queue.async { c.resume(returning: self.signals.mapValues { $0.current(at: time) }) }
+    }
+  }
   func pause(at time: Double = CMClockGetTime(CMClockGetHostTimeClock()).seconds) {
-    queue.async { self.timeline.pause(at: time) }
+    queue.async { self.cues = []; self.timeline.pause(at: time) }
   }
   func resume(at time: Double = CMClockGetTime(CMClockGetHostTimeClock()).seconds) {
     queue.async {
@@ -158,10 +196,11 @@ final class RecordingWriter: NSObject, SCStreamOutput, AVCaptureAudioDataOutputS
           return
         }
         // Repeating the final frame extends still content to the actual stop time.
-        let end =
+        let requestedEnd =
           self.timeline.pausedAt.flatMap { paused in
             self.timeline.origin.map { origin in paused - origin - self.timeline.pausedDuration }
           } ?? self.timeline.mapped(stop) ?? self.lastTimes[.video] ?? 0
+        let end = min(self.durationLimit, requestedEnd)
         if let last = self.lastVideo, end > (self.lastTimes[.video] ?? 0) + 1 / Double(self.fps),
           self.video.isReadyForMoreMediaData,
           let tail = try? Self.retime(

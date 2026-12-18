@@ -6,7 +6,7 @@ import CaptureCore
 @MainActor enum WorkflowChecks {
     static func run(app: AppController, board: NSPasteboard, directory: URL) async throws -> [String] {
         func require(_ value: Bool,_ message: String) throws { if !value { throw DeveloperChecks.CheckFailure(message) } }
-        var checks: [String] = []
+        var checks = try await StudioLayoutChecks.run(app: app, directory: directory)
         let image = SampleImage.make(width:1200,height:750)
         let doc = CaptureDocument(image:image,style:StylePreset.builtIns[8].style,useStyle:true)
         var pen = Annotation(kind:.pen,start:UnitPoint(0.1,0.3),end:UnitPoint(0.8,0.4))
@@ -113,6 +113,12 @@ import CaptureCore
             try await DeveloperChecks.snapshot(EditorView(document:doc,store:app.store,app:app,initialTab:tab),name:"v030-editor-\(tab.rawValue).png",width:1120,height:760,appearance:.light,directory:directory)
         }
         try await DeveloperChecks.snapshot(EditorView(document:doc,store:app.store,app:app),name:"v030-editor-dark.png",width:900,height:640,appearance:.dark,directory:directory)
+        for tab in EditorTab.allCases.dropFirst() {
+            try await DeveloperChecks.snapshot(EditorView(document:doc,store:app.store,app:app,initialTab:tab),name:"compact-editor-\(tab.rawValue).png",width:900,height:640,appearance:.light,directory:directory)
+        }
+        try await DeveloperChecks.snapshot(CollageView(model:collage,onCreate:{_ in}),name:"compact-collage.png",width:780,height:540,appearance:.light,directory:directory)
+        try await DeveloperChecks.snapshot(PresetsView(store:app.store,app:app,source:image),name:"compact-presets.png",width:820,height:570,appearance:.light,directory:directory)
+        try await DeveloperChecks.snapshot(RecentCapturesView(app:app),name:"compact-library.png",width:660,height:420,appearance:.light,directory:directory)
         try await DeveloperChecks.snapshot(PixelPreview(document:doc,zoom:1),name:"v030-pixel100.png",width:700,height:500,appearance:.light,directory:directory)
         try await DeveloperChecks.snapshot(SettingsView(store:app.store,app:app),name:"v030-settings.png",width:580,height:720,appearance:.light,directory:directory)
         try await DeveloperChecks.snapshot(SettingsView(store:app.store,app:app),name:"v030-settings-minimum-dark.png",width:520,height:450,appearance:.dark,directory:directory)
@@ -123,13 +129,26 @@ import CaptureCore
         try await DeveloperChecks.snapshot(HelpView(store:app.store),name:"v030-help.png",width:640,height:650,appearance:.light,directory:directory)
         try await DeveloperChecks.snapshot(RecentCapturesView(app:app),name:"v030-library.png",width:740,height:550,appearance:.light,directory:directory)
         try await DeveloperChecks.snapshot(PresetsView(store:app.store,app:app,source:image),name:"v030-presets.png",width:920,height:640,appearance:.light,directory:directory)
+        try await DeveloperChecks.snapshot(HelpView(store: app.store, search: "GIF"), name: "guide-search.png", width: 500, height: 440, appearance: .dark, directory: directory)
+        let codes = RecognitionCodes(values: (1...10).map {
+            RecognizedLine(text: "https://example.org/preview/\($0)", bounds: UnitRect(), kind: .code($0, protected: false))
+        }, copy: { _ in }, redact: { _ in })
+        try await DeveloperChecks.snapshot(codes.buttonStyle(CaptureActionStyle()), name: "ocr-codes.png", width: 592, height: 72, appearance: .light, directory: directory)
+        do {
+            let permission = app.store.permissionGranted
+            defer { app.store.permissionGranted = permission }
+            app.store.permissionGranted = false
+            try await DeveloperChecks.snapshot(WelcomeView(store: app.store, app: app), name: "welcome-permission.png", width: 530, height: 540, appearance: .light, directory: directory)
+        }
         try await DeveloperChecks.snapshot(MenuView(store:app.store,app:app),name:"v030-menu.png",width:324,height:590,appearance:.light,directory:directory)
         try await DeveloperChecks.snapshot(WelcomeView(store:app.store,app:app),name:"v030-welcome.png",width:530,height:540,appearance:.light,directory:directory)
         try await DeveloperChecks.snapshot(ThumbnailView(document:doc,app:app,onHover:{_ in},onClose:{}),name:"v030-thumbnail.png",width:326,height:270,appearance:.light,directory:directory)
         try await DeveloperChecks.snapshot(PinnedImageView(image:image,copy:{true},close:{}),name:"v030-pin.png",width:600,height:420,appearance:.light,directory:directory)
-        try await DeveloperChecks.snapshot(RecognitionView(document:doc,pasteboard:board),name:"v030-ocr.png",width:640,height:540,appearance:.light,directory:directory,delayNanoseconds:2_000_000_000)
-        let scrolling = ScrollingCaptureController(); scrolling.frames = 3; scrolling.status = "缓慢向下滚动，完成后点「结束并复制」。"
-        try await DeveloperChecks.snapshot(ScrollingCaptureView(controller:scrolling),name:"v030-scrolling.png",width:370,height:160,appearance:.light,directory:directory)
+        try await DeveloperChecks.snapshot(PinnedImageView(image: image, copy: { true }, close: {}), name: "compact-pin.png", width: 180, height: 140, appearance: .light, directory: directory)
+        try await snapshotOCR(doc: doc, board: board, directory: directory)
+        checks.append("studio-ocr-rendered-text")
+        let scrolling = ScrollingCaptureController()
+        try await DeveloperChecks.snapshot(ScrollingCaptureView(controller:scrolling),name:"v030-scrolling.png",width:396,height:166,appearance:.light,directory:directory)
         try await DeveloperChecks.snapshot(CountdownView(seconds:3,cancel:{}),name:"v030-countdown.png",width:270,height:105,appearance:.light,directory:directory)
         checks.append("TC-UX-04-offscreen-native-layouts")
         try await presetSearchRemainsVisible(app: app, image: image)
@@ -137,10 +156,19 @@ import CaptureCore
         return checks
     }
 
+    private static func snapshotOCR(doc: CaptureDocument, board: NSPasteboard, directory: URL) async throws {
+        func recognized(_ view: NSView) -> Bool {
+            if let text = view as? NSTextView { return !text.string.isEmpty }
+            return view.subviews.contains(where: recognized)
+        }
+        try await DeveloperChecks.snapshot(RecognitionView(document: doc, pasteboard: board), name: "v030-ocr.png",
+            width: 640, height: 540, appearance: .light, directory: directory, ready: recognized)
+    }
+
     private static func presetSearchRemainsVisible(app: AppController, image: CGImage) async throws {
-        let previous = app.store.preferences.defaultPresetID
+        let previous = app.store.preferences
         app.store.setDefaultPreset(StylePreset.builtIns.last!.id)
-        defer { app.store.update { $0.defaultPresetID = previous } }
+        defer { app.store.update { $0 = previous } }
         let hosting = NSHostingView(rootView: PresetsView(store: app.store, app: app, source: image))
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 820, height: 570), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false

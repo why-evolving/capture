@@ -142,3 +142,45 @@ import Testing
   prefs.recording?.adjustBeforeRecording = false
   #expect(prefs.captureOptions?.allowsSelectionAdjustment == false)
 }
+
+@Test func recordingGIFKeepsLegacyVideoSettingsAndNeverUsesAudio() throws {
+  var options = RecordingOptions()
+  options.microphone = true
+  options.microphoneID = "fake"
+  options.framesPerSecond = 60
+  let legacy = try JSONEncoder().encode(options)
+  #expect(!String(decoding: legacy, as: UTF8.self).contains("gif"))
+  let original = try JSONDecoder().decode(RecordingOptions.self, from: legacy)
+  #expect(original.format == nil && !original.isGIF && original.captureFPS == 60)
+  options.format = .gif
+  #expect(options.durationLimit == 10 && options.captureFPS == 10)
+  #expect(!options.effective.computerAudio && !options.effective.microphone)
+  #expect(options.effective.microphoneID == nil && options.effective.isValid)
+  options.gifQuality = .clear
+  options.gifLimit = 15
+  let restored = try JSONDecoder().decode(
+    RecordingOptions.self, from: JSONEncoder().encode(options))
+  #expect(restored.isValid && restored.durationLimit == 15 && restored.captureFPS == 15)
+  options.format = .mp4
+  #expect(options.effective.microphone && options.effective.computerAudio)
+  #expect(options.microphoneID == "fake" && options.captureFPS == 60)
+  for invalid in [-1, 0, 4, 16, Int.max] {
+    options.gifLimit = invalid
+    #expect(!options.isValid)
+  }
+}
+
+@Test func recordingGIFBoundsEitherOrientationAndRejectsSlivers() {
+  var options = RecordingOptions()
+  options.format = .gif
+  #expect(
+    options.outputSize(source: CGSize(width: 2560, height: 1440)) == CGSize(width: 640, height: 360)
+  )
+  #expect(
+    options.outputSize(source: CGSize(width: 179, height: 101)) == CGSize(width: 178, height: 100))
+  options.gifQuality = .clear
+  #expect(
+    options.outputSize(source: CGSize(width: 1440, height: 2560)) == CGSize(width: 540, height: 960)
+  )
+  #expect(options.outputSize(source: CGSize(width: 4000, height: 16)) == nil)
+}

@@ -9,6 +9,18 @@ struct PreparedExport {
     let data: Data
     let format: ImageFormat
     let suggestedName: String
+    let revision: Int
+}
+
+private enum DeliveryIssue: LocalizedError {
+    case clipboardChanged, fileOnly, changedBeforeSaving
+    var errorDescription: String? {
+        switch self {
+        case .clipboardChanged: return "剪贴板已被其他内容更新，请重新复制。"
+        case .fileOnly: return "文件已保存，但剪贴板没有更新为这张图。请单独重新复制。"
+        case .changedBeforeSaving: return "图片已修改。请重新保存当前版本。"
+        }
+    }
 }
 
 @MainActor
@@ -19,7 +31,7 @@ final class AppController: NSObject, ObservableObject, NSWindowDelegate {
     let clipboard: NSPasteboard
     let library: LibraryStore
     var helpWindow: NSWindow?
-    var collageWindow: NSWindow?
+    var collageWindows: [CollageWindow] = []
     @Published var busy = false
     @Published var copying = false
     @Published var saving = false
@@ -30,9 +42,12 @@ final class AppController: NSObject, ObservableObject, NSWindowDelegate {
     var activeSavePanel: NSSavePanel?
     private(set) var activeFilePanel: NSOpenPanel?
     @Published var lastDocument: CaptureDocument?
+    // Removing an entry can promote an old screenshot to the front of Recents.
+    // Only the actual last capture can change which preset the next one follows.
+    private weak var latestCapture: CaptureDocument?
     @Published private(set) var recentDocuments: [CaptureDocument] = []
     @Published private(set) var canRepeatCapture = false
-    private let pins = PinController()
+    let pins = PinController()
     private let countdown = CountdownController()
     private let scrolling = ScrollingCaptureController()
     private var captureTask: Task<Void, Never>?
@@ -47,6 +62,8 @@ final class AppController: NSObject, ObservableObject, NSWindowDelegate {
     private let hotKey = GlobalHotKey()
     private let recordingHotKey = GlobalHotKey()
     private let selection = SelectionController()
+    var selectionContext: (() async throws -> ScreenCaptureService.FrozenDesktop)?
+    let privacyReview = PrivacyReview()
     private let thumbnail = ThumbnailController()
     private var statusItem: NSStatusItem?
     private let popover = NSPopover()
@@ -62,7 +79,7 @@ final class AppController: NSObject, ObservableObject, NSWindowDelegate {
 
     init(store: AppStore, clipboard: NSPasteboard = .general, libraryDirectory: URL? = nil, recordingDirectory: URL? = nil) {
         library = LibraryStore(directory: libraryDirectory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Capture/Library"))
-        self.store = store; self.clipboard = clipboard; recording = RecordingController(store: store, root: recordingDirectory); super.init()
+        self.store = store; self.clipboard = clipboard; recording = RecordingController(store: store, root: recordingDirectory, clipboard: clipboard); super.init()
         recording.canBegin = { [weak self] in self?.canStartCapture ?? false }
         recording.onChange = { [weak self] in self?.objectWillChange.send(); self?.updateStatus() }
         recording.onShortcut = { [weak self] in self?.setRecordingShortcut($0) }
@@ -114,10 +131,10 @@ final class AppController: NSObject, ObservableObject, NSWindowDelegate {
         stopping = true
         recording.shutdown(); recordingHotKey.dispose()
         library.stop()
-        collageWindow?.close(); helpWindow?.close()
+        collageWindows.forEach { $0.close() }; helpWindow?.close()
         presetsTask?.cancel(); pinTask?.cancel()
         activeSavePanel?.cancel(nil); activeFilePanel?.cancel(nil)
-        captureTask?.cancel(); scrolling.cancel(); countdown.dismiss(); selection.cancel(); thumbnail.dismiss(); pins.closeAll(); hotKey.dispose(); store.flush()
+        captureTask?.cancel(); privacyReview.cancel(); scrolling.cancel(); countdown.dismiss(); selection.cancel(); thumbnail.dismiss(); pins.closeAll(); hotKey.dispose(); store.flush()
         if let activationObserver { NotificationCenter.default.removeObserver(activationObserver) }
     }
     private func updateStatus() {
@@ -125,7 +142,7 @@ final class AppController: NSObject, ObservableObject, NSWindowDelegate {
         library.configure(store.preferences.localHistory ?? HistoryOptions())
         statusItem?.button?.title = recording.isBusy ? " " + recording.stateLabel + (recording.isRecording ? " " + recording.elapsedLabel : "") : ""
         statusItem?.button?.toolTip = store.preferences.automaticStyle
-            ? "Capture · 默认预设：\(store.defaultName)\n区域截图 \(store.preferences.shortcut.display)"
+            ? "Capture · \(store.nextStyleLabel)\n区域截图 \(store.preferences.shortcut.display)"
             : "Capture · 普通截图\n区域截图 \(store.preferences.shortcut.display)"
     }
     private func applyInterfaceAppearance() {
@@ -176,15 +193,26 @@ final class AppController: NSObject, ObservableObject, NSWindowDelegate {
             recording.options.shortcut = shortcut; store.recordingShortcutError = nil; return nil
         } catch { store.recordingShortcutError = error.localizedDescription; return error.localizedDescription }
     }
-    func showRecording() { popover.performClose(nil); guard canStartCapture || recording.isBusy else { return }; recording.isBusy ? recording.showActiveControls() : recording.beginQuick() }
-    func showRecordingSettings() { popover.performClose(nil); guard canStartCapture || recording.isBusy else { return }; recording.showSetup() }
+    func showRecording(_ format: RecordingFormat? = nil) {
+        popover.performClose(nil)
+        if recording.isBusy { recording.showActiveControls(); return }
+        guard canStartCapture else { return }
+        let switching = format.map { ($0 == .gif) != recording.options.isGIF } ?? false
+        if let format { recording.selectFormat(format) }
+        recording.beginQuick(forceAdjustment: switching && recording.options.scope == .display)
+    }
+    func showRecordingSettings(recent: Bool = false) {
+        popover.performClose(nil)
+        guard canStartCapture || recording.isBusy else { return }
+        recording.showSetup(recent: recent)
+    }
     func beginCapture(_ mode: CaptureMode = .area) {
         guard canStartCapture else { return }
         store.refreshPermission()
         guard store.permissionGranted else { popover.performClose(nil); showWelcome(); return }
         let session = UUID(); captureSession = session
         busy = true; popover.performClose(nil); thumbnail.dismiss()
-        let style = store.captureStyle, automatic = store.preferences.automaticStyle
+        let appearance = store.nextAppearance
         let options = store.preferences.captureOptions ?? CaptureOptions()
         let mouseScreen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
         hiddenCaptureWindows = NSApp.windows.filter { $0.isVisible }
@@ -193,13 +221,13 @@ final class AppController: NSObject, ObservableObject, NSWindowDelegate {
           do {
             if mode == .fullScreen {
                 guard let screen = mouseScreen, let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { finishCaptureUI(session); return }
-                captureSelected(ScreenSelection(displayID: number.uint32Value, rectangle: CGRect(origin: .zero, size: screen.frame.size), scale: screen.backingScaleFactor, screen: screen), mode: mode, style: style, automatic: automatic, options: options, session: session)
+                captureSelected(ScreenSelection(displayID: number.uint32Value, rectangle: CGRect(origin: .zero, size: screen.frame.size), scale: screen.backingScaleFactor, screen: screen, appearance: appearance), mode: mode, options: options, session: session)
             } else if mode == .previous {
                 guard let previous = previousSelection, let screen = NSScreen.screens.first(where: { ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == previous.displayID }),
                       CGRect(origin: .zero, size: screen.frame.size).contains(previous.rectangle) else {
                     finishCaptureUI(session); presentError("上次区域已不可用，请重新框选。"); return
                 }
-                captureSelected(ScreenSelection(displayID: previous.displayID, rectangle: previous.rectangle, scale: screen.backingScaleFactor, screen: screen), mode: mode, style: style, automatic: automatic, options: options, session: session)
+                captureSelected(ScreenSelection(displayID: previous.displayID, rectangle: previous.rectangle, scale: screen.backingScaleFactor, screen: screen, appearance: appearance), mode: mode, options: options, session: session)
             } else {
                 // Countdown precedes freezing for static selection. The user can prepare a hover state.
                 if mode != .scrolling {
@@ -214,22 +242,13 @@ final class AppController: NSObject, ObservableObject, NSWindowDelegate {
                     guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return nil }
                     return (number.uint32Value, Double(screen.backingScaleFactor))
                 }
-                let frozen = try await ScreenCaptureService.freeze(displays: displays, includeCursor: options.includeCursor)
+                let frozen: ScreenCaptureService.FrozenDesktop
+                if let selectionContext { frozen = try await selectionContext() }
+                else { frozen = try await ScreenCaptureService.freeze(displays: displays, includeCursor: options.includeCursor) }
                 let windows = mode == .scrolling ? [] : frozen.windows
                 guard !Task.isCancelled, captureSession == session else { return }
                 if mode == .window && windows.isEmpty { finishCaptureUI(session); presentError("没有找到可截图的窗口，请确认目标窗口已打开。"); return }
-                let appearance = SelectionAppearance(style: style, enabled: automatic, name: store.defaultName)
-                selection.begin(windows: windows, windowMode: mode == .window,
-                                adjustable: options.allowsSelectionAdjustment, presets: store.presets, appearance: appearance,
-                                confirmTitle: mode == .scrolling ? "开始长截图" : "复制截图", frames: frozen.frames, markup: mode != .scrolling,
-                                submitMarked: { [weak self] result in
-                    guard let self,self.captureSession == session else { throw CancellationError() }
-                    try await self.acceptMarked(result)
-                }) { [weak self] result in
-                    guard let self, self.captureSession == session else { return }
-                    guard let result else { self.finishCaptureUI(session); return }
-                    self.captureSelected(result, mode: mode, style: style, automatic: automatic, options: options, session: session)
-                }
+                selectFrozen(frozen, mode: mode, appearance: appearance, options: options, session: session)
             }
           } catch is CancellationError { }
           catch {
@@ -239,10 +258,78 @@ final class AppController: NSObject, ObservableObject, NSWindowDelegate {
           }
         }
     }
-    private func captureSelected(_ result: ScreenSelection, mode: CaptureMode, style: CaptureStyle, automatic: Bool, options: CaptureOptions, session: UUID) {
+    private func selectFrozen(_ frozen: ScreenCaptureService.FrozenDesktop, mode: CaptureMode,
+                              appearance: SelectionAppearance, options: CaptureOptions, session: UUID,
+                              restoring: ScreenSelection? = nil) {
+        let stagePreset: ((String) -> AppStore.PresetChoice?)?
+        if store.followsChoices { stagePreset = { [weak store] id in store?.stagePreset(id) } }
+        else { stagePreset = nil }
+        selection.begin(windows: mode == .scrolling ? [] : frozen.windows, windowMode: mode == .window,
+                        adjustable: options.allowsSelectionAdjustment, presets: store.presets, appearance: appearance,
+                        confirmTitle: mode == .scrolling ? "开始长截图" : "复制截图", frames: frozen.frames, markup: mode != .scrolling,
+                        initialSelection: restoring, clipboard: clipboard, switchToRecording: { [weak self] in
+                            // Don't auto-start a saved full-display recording on a task switch.
+                            self?.recording.beginQuick(forceAdjustment: true)
+                        }, fixedSize: store.preferences.captureOptions?.fixedSize, onFixedSize: { [weak self] size in
+                            self?.store.update { preferences in
+                                var current = preferences.captureOptions ?? CaptureOptions()
+                                current.fixedSize = size
+                                preferences.captureOptions = current
+                            }
+                        }, stagePreset: stagePreset, submitMarked: { [weak self] result in
+            guard let self,self.captureSession == session else { throw CancellationError() }
+            try await self.acceptMarked(result)
+        }) { [weak self] result in
+            guard let self, self.captureSession == session else { return }
+            guard let result else { self.finishCaptureUI(session); return }
+            if result.intent == .recordArea || result.intent == .recordGIF {
+                guard result.marks.isEmpty else { self.finishCaptureUI(session); return }
+                self.finishCaptureUI(session)
+                let originalFrame = result.screen.frame
+                let restore: () -> Void = { [weak self] in
+                    guard let self, self.canStartCapture, !self.stopping else { return }
+                    guard result.hasOriginalDisplay(NSScreen.screens, originalFrame:originalFrame) else {
+                        self.presentError("原显示器已断开或分辨率改变，请重新框选。")
+                        return
+                    }
+                    let next = UUID()
+                    self.captureSession = next
+                    self.busy = true
+                    self.hiddenCaptureWindows = NSApp.windows.filter { $0.isVisible }
+                    self.hiddenCaptureWindows.forEach { $0.orderOut(nil) }
+                    self.selectFrozen(frozen, mode: mode, appearance: result.appearance ?? appearance,
+                                      options: options, session: next, restoring: result)
+                }
+                if !self.recording.beginFromSelection(result, format: result.intent == .recordGIF ? .gif : .mp4, onReturn: restore) {
+                    restore()
+                }
+            } else if result.intent == .scroll {
+                // The static session has already counted down. Only the
+                // rectangle and style cross into live capture.
+                var liveOptions = options
+                liveOptions.delay = 0
+                self.captureSelected(result.withoutFrame, mode: .scrolling, options: liveOptions, session: session)
+            } else {
+                self.captureSelected(result, mode: mode, options: options, session: session)
+            }
+        }
+    }
+
+    // An injected desktop owns the whole capture, including repeats and live scroll
+    // frames. A missing display must fail, never fall back to the user's screen.
+    private func regionSource(for selection: ScreenSelection) -> (() async throws -> CGImage)? {
+        guard let selectionContext else { return nil }
+        let id = selection.displayID, rect = selection.rectangle
+        return {
+            guard let frame = try await selectionContext().frames[id] else { throw CaptureFailure.displayUnavailable }
+            return try await Task.detached(priority: .userInitiated) { try frame.cropped(to: rect) }.value
+        }
+    }
+
+    private func captureSelected(_ result: ScreenSelection, mode: CaptureMode, options: CaptureOptions, session: UUID) {
         guard captureSession == session else { return }
-        let style = result.appearance?.style ?? style
-        let automatic = result.appearance?.enabled ?? automatic
+        let appearance = result.appearance ?? store.nextAppearance
+        let style = appearance.style, automatic = appearance.enabled
         captureTask = Task { [self] in
             defer { if !scrolling.isActive { finishCaptureUI(session) } }
             do {
@@ -256,16 +343,21 @@ final class AppController: NSObject, ObservableObject, NSWindowDelegate {
                 guard captureSession == session else { return }
                 if mode == .scrolling {
                     isScrolling = true
-                    scrolling.begin(selection: result.withoutFrame, includeCursor: options.includeCursor) { [weak self] image in
+                    let completion: (CGImage?) -> Void = { [weak self] image in
                         guard let self, self.captureSession == session else { return }
                         guard let image else { self.finishCaptureUI(session); return }
                         self.captureTask = Task {
                             defer { self.finishCaptureUI(session) }
-                            self.previousSelection = result.withoutFrame; self.canRepeatCapture = true
                             let document = self.makeDocument(image, style: style, enabled: automatic)
-                            self.remember(document)
-                            await self.copy(document, on: result.screen, showThumbnail: true)
+                            do { try await self.deliverCapture(document, result:result, repeatable:true) }
+                            catch is CancellationError { }
+                            catch { self.presentError(error.localizedDescription) }
                         }
+                    }
+                    if let source = regionSource(for: result) {
+                        scrolling.begin(selection: result.withoutFrame, nextFrame: source, completion: completion)
+                    } else {
+                        scrolling.begin(selection: result.withoutFrame, includeCursor: options.includeCursor, completion: completion)
                     }
                     return
                 }
@@ -273,6 +365,8 @@ final class AppController: NSObject, ObservableObject, NSWindowDelegate {
                 if let frame = result.frozenFrame {
                     let rect = result.rectangle
                     image = try await Task.detached(priority: .userInitiated) { try frame.cropped(to: rect) }.value
+                } else if let source = regionSource(for: result) {
+                    image = try await source()
                 } else if let id = result.windowID {
                     image = try await ScreenCaptureService.captureWindow(id: id, size: result.rectangle.size, scale: result.scale, includeCursor: options.includeCursor)
                 } else {
@@ -280,10 +374,11 @@ final class AppController: NSObject, ObservableObject, NSWindowDelegate {
                 }
                 try Task.checkCancellation()
                 guard captureSession == session else { return }
-                if (result.windowID == nil || result.frozenFrame != nil) && mode != .fullScreen { previousSelection = result.withoutFrame; canRepeatCapture = true }
-                let document = makeDocument(image, style: style, enabled: automatic)
-                remember(document)
-                await copy(document, on: result.screen, showThumbnail: true)
+                var edits = ImageEdits()
+                edits.captureScale = result.frozenFrame?.scale ?? result.scale
+                let document = makeDocument(image, style: style, enabled: automatic, edits: edits)
+                let repeatable = (result.windowID == nil || result.frozenFrame != nil) && mode != .fullScreen
+                try await deliverCapture(document, result:result, repeatable:repeatable)
             } catch is CancellationError { }
             catch {
                 guard !Task.isCancelled, captureSession == session else { return }
@@ -294,7 +389,7 @@ final class AppController: NSObject, ObservableObject, NSWindowDelegate {
     }
     func cancelCapture() {
         guard let session = captureSession else { return }
-        captureTask?.cancel(); countdown.dismiss(); selection.cancel(); scrolling.cancel(); finishCaptureUI(session)
+        captureTask?.cancel(); privacyReview.cancel(); countdown.dismiss(); selection.cancel(); scrolling.cancel(); finishCaptureUI(session)
     }
     func finishScrollingCapture() {
         guard isScrolling, scrollFrameCount > 0 else { return }
@@ -312,37 +407,147 @@ final class AppController: NSObject, ObservableObject, NSWindowDelegate {
         document.onStyleChange = { [weak store] style in store?.useStyle(style) }
         return document
     }
-    func acceptMarked(_ result: ScreenSelection) async throws {
+    func canFollowPreset(in document: CaptureDocument) -> Bool {
+        store.followsChoices && document === latestCapture && document === lastDocument
+    }
+    @discardableResult
+    func applyPreset(_ preset: StylePreset, to document: CaptureDocument, thisImageOnly: Bool = false) -> Bool {
+        guard preset.style.isValid, store.presets.contains(preset) else { return false }
+        document.selectedPresetID = preset.id
+        document.setStyle(preset.style)
+        guard !thisImageOnly, canFollowPreset(in: document) else { return false }
+        store.commitPreset(store.stagePreset(preset.id))
+        return true
+    }
+    private func rememberChoice(_ selection: ScreenSelection) {
+        if let appearance = selection.appearance, appearance.enabled { store.commitPreset(appearance.choice) }
+    }
+    func acceptMarked(_ result: ScreenSelection, choose: ((PreparedExport) async -> URL?)? = nil) async throws {
         guard let frame = result.frozenFrame, let appearance = result.appearance else { throw CaptureFailure.invalidImage }
+        if result.intent == .recognize {
+            let content = try await result.recognizeCrop()
+            try copySelectionText(content.text.trimmingCharacters(in: .whitespacesAndNewlines), to: clipboard)
+            return
+        }
         let rect = result.rectangle
         let image = try await Task.detached(priority: .userInitiated) { try frame.cropped(to: rect) }.value
         try Task.checkCancellation()
         let document = makeDocument(image, style: appearance.style, enabled: appearance.enabled,
                                     edits: frame.edits(for: rect, marks: result.marks))
-        try await writeCopy(document, raw: false)
-        previousSelection = result.withoutFrame; canRepeatCapture = true; remember(document)
+        switch result.intent {
+        case .save:
+            let output = try await prepareExport(document)
+            try Task.checkCancellation()
+            let destination = choose ?? chooseSelectionDestination
+            guard let url=await destination(output) else { throw CancellationError() }
+            try Task.checkCancellation()
+            try await writeExport(output,to:url,document:document)
+            rememberChoice(result)
+            return
+        case .inspect, .scroll, .recordArea, .recordGIF, .recognize: throw CancellationError()
+        case .pin:
+            try await presentPin(document)
+            rememberChoice(result)
+            return
+        case .copy, .privacy: try await deliverCapture(document, result:result, repeatable:true)
+        }
+    }
+    private func deliverCapture(_ document: CaptureDocument, result: ScreenSelection, repeatable: Bool) async throws {
+        if result.intent == .privacy || store.preferences.captureOptions?.reviewPrivacy == true {
+            let reviewed = try await privacyReview.run(document, on:result.screen)
+            try Task.checkCancellation()
+            if reviewed != document.edits, !document.setEdits(reviewed) { throw CaptureFailure.invalidImage }
+            document.privacyReviewed = true
+        }
+        try Task.checkCancellation()
+        document.selectedPresetID = result.appearance?.presetID ?? store.defaultPreset?.id
+        do { try await writeCopy(document, variant: .current) }
+        catch is CancellationError { throw CancellationError() }
+        catch {
+            // Quick capture has no selection to restore. Keep the approved image accessible on copy failure.
+            if !selection.isSelecting { showEditor(document) }
+            throw error
+        }
+        latestCapture = document
+        rememberChoice(result)
+        if repeatable { previousSelection = result.withoutFrame; canRepeatCapture = true }
+        remember(document)
         if store.preferences.showThumbnail { thumbnail.show(document: document, screen: result.screen, app: self) }
     }
-    private func writeCopy(_ document:CaptureDocument,raw:Bool) async throws {
-        let copiedStyle = document.style
-        let copiedWithStyle = document.useStyle
-        let image = try await document.rendered(originalOnly: raw)
+    private func chooseSelectionDestination(_ output:PreparedExport) async -> URL? {
+        let panel=NSSavePanel()
+        activeSavePanel=panel
+        defer { activeSavePanel=nil }
+        panel.title="另存选区";panel.canCreateDirectories=true;panel.allowedContentTypes=[.png]
+        panel.nameFieldStringValue=output.suggestedName
+        if let path=store.preferences.saveDirectory { panel.directoryURL=URL(fileURLWithPath:path) }
+        NSApp.activate(ignoringOtherApps:true)
+        return await panel.begin() == .OK ? panel.url : nil
+    }
+    /// The PNG for a combined save and copy is the exact same one we give the pasteboard.
+    private func writeCopy(_ document: CaptureDocument, variant: CopyVariant, alsoSaveTo url: URL? = nil) async throws {
+        let version = document.outputRevision, boardVersion = clipboard.changeCount
+        let snapshot = document.delivery(for: variant)
+        let worker = Task.detached(priority: .userInitiated) {
+            let image = try snapshot.rendered()
+            try Task.checkCancellation()
+            return (image, try ClipboardService.encode(image))
+        }
+        let (image, payload) = try await withTaskCancellationHandler(operation: { try await worker.value },
+                                                                     onCancel: { worker.cancel() })
         try Task.checkCancellation()
-        let payload=try await Task.detached(priority:.userInitiated){try ClipboardService.encode(image)}.value
-        try Task.checkCancellation();try ClipboardService.write(payload, to: clipboard)
-        document.copiedImage = NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
-        let styleName = store.presets.first(where: { $0.style == copiedStyle })?.name ?? "自定义"
-        document.copyLabel = raw ? "已复制 · 原始截图" : (copiedWithStyle ? "已复制 · \(styleName)" : "已复制 · 截图")
+        guard version == document.outputRevision else { throw CancellationError() }
+        if let url {
+            do {
+                try await Task.detached(priority: .utility) { try payload.png.write(to: url, options: .atomic) }.value
+                document.saveError = nil
+            } catch {
+                document.saveError = "保存失败：" + error.localizedDescription
+                throw error
+            }
+        }
+        guard !Task.isCancelled, version == document.outputRevision, boardVersion == clipboard.changeCount else {
+            if url != nil { throw DeliveryIssue.fileOnly }
+            if !Task.isCancelled && boardVersion != clipboard.changeCount {
+                throw DeliveryIssue.clipboardChanged
+            }
+            throw CancellationError()
+        }
+        do { try ClipboardService.write(payload, to: clipboard) }
+        catch {
+            if url != nil { throw DeliveryIssue.fileOnly }
+            throw error
+        }
+        let styleName = document.selectedPreset(in: store.presets)?.name ?? "自定义"
+        switch variant {
+        case .current:
+            document.copiedImage = NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
+            document.copyLabel = document.useStyle ? "已复制 · " + styleName : "已复制 · 截图"
+        case .plain: document.copyLabel = "已复制 · 无美化"
+        case .original: document.copyLabel = "已复制 · 原始截图"
+        }
         document.copiedDimensions = "\(image.width) × \(image.height)"
-        document.message = raw ? "原始截图已复制" : "当前图片已复制"
+        document.noteCopy(on: clipboard, variant: variant, savedName: url?.lastPathComponent)
         trimRecent()
     }
+    private func confirmOriginal(_ document:CaptureDocument, action:String) -> Bool {
+        guard document.edits.containsMasks else { return true }
+        let alert = NSAlert()
+        alert.messageText = "原图会显示已遮挡内容"
+        alert.informativeText = "如需保留遮挡，请取消并选择普通" + action + "。"
+        alert.addButton(withTitle:"取消").keyEquivalent = "\r"
+        alert.addButton(withTitle:"仍" + action + "原图")
+        return alert.runModal() == .alertSecondButtonReturn
+    }
     func copy(_ document: CaptureDocument, originalOnly: Bool = false, on screen: NSScreen? = nil, showThumbnail: Bool = false) async {
-        guard !copying else { return }
+        await copy(document, variant: originalOnly ? .original : .current, on: screen, showThumbnail: showThumbnail)
+    }
+    func copy(_ document: CaptureDocument, variant: CopyVariant, on screen: NSScreen? = nil, showThumbnail: Bool = false) async {
+        guard !copying, variant != .original || confirmOriginal(document,action:"复制") else { return }
         copying = true
         defer { copying = false }
         do {
-            try await writeCopy(document,raw:originalOnly)
+            try await writeCopy(document, variant: variant)
         } catch is CancellationError { return }
         catch {
             document.message = "复制失败：" + error.localizedDescription
@@ -352,8 +557,40 @@ final class AppController: NSObject, ObservableObject, NSWindowDelegate {
         }
         if showThumbnail && store.preferences.showThumbnail { thumbnail.show(document: document, screen: screen, app: self) }
     }
+    func copyAndSave(_ document: CaptureDocument, destination: ((String) async -> URL?)? = nil) async throws {
+        guard !saving, !copying, !recording.isBusy, !recording.fileBusy else { return }
+        saving = true; copying = true; thumbnail.pause()
+        defer { saving = false; copying = false; activeSavePanel = nil; thumbnail.resume() }
+        let revision = document.outputRevision
+        let name = document.filename.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "/", with: "-")
+        let filename = (name.isEmpty ? "Screenshot" : name) + ".png"
+        let url: URL?
+        if let destination { url = await destination(filename) }
+        else {
+            let panel = NSSavePanel()
+            activeSavePanel = panel
+            panel.title = "复制并保存 PNG"; panel.canCreateDirectories = true; panel.allowedContentTypes = [.png]
+            panel.nameFieldStringValue = filename
+            if let path = store.preferences.saveDirectory { panel.directoryURL = URL(fileURLWithPath: path) }
+            NSApp.activate(ignoringOtherApps: true)
+            url = await panel.begin() == .OK ? panel.url : nil
+        }
+        guard let url else { return }
+        guard document.outputRevision == revision else { throw DeliveryIssue.changedBeforeSaving }
+        try await writeCopy(document, variant: .current, alsoSaveTo: url)
+    }
+    func requestCopyAndSave(_ document: CaptureDocument) {
+        Task {
+            do { try await copyAndSave(document) }
+            catch is CancellationError {}
+            catch {
+                if document.saveError == nil { document.message = error.localizedDescription }
+                presentError(error.localizedDescription)
+            }
+        }
+    }
     func save(_ document: CaptureDocument, originalOnly: Bool = false) {
-        guard !saving, !recording.isBusy, !recording.fileBusy else { return }
+        guard !saving, !recording.isBusy, !recording.fileBusy, !originalOnly || confirmOriginal(document,action:"保存") else { return }
         saving = true; thumbnail.pause()
         Task {
             defer { saving = false; activeSavePanel = nil; thumbnail.resume() }
@@ -370,28 +607,40 @@ final class AppController: NSObject, ObservableObject, NSWindowDelegate {
                 guard await panel.begin() == .OK, let url = panel.url else { return }
                 try await writeExport(output, to: url, document: document)
                 thumbnail.dismiss()
-            } catch { document.message = error.localizedDescription; presentError(error.localizedDescription) }
+            } catch is CancellationError {
+                return
+            } catch {
+                document.saveError = "保存失败：" + error.localizedDescription
+                presentError(error.localizedDescription)
+            }
         }
     }
     func prepareExport(_ document: CaptureDocument, originalOnly: Bool = false) async throws -> PreparedExport {
+        let revision = document.outputRevision
         let format = originalOnly ? ImageFormat.png : document.outputFormat
         let quality = document.jpegQuality
         let name = document.filename.trimmingCharacters(in: .whitespacesAndNewlines)
         let filename = (name.isEmpty ? "Screenshot" : name.replacingOccurrences(of: "/", with: "-")) + (originalOnly ? "-original" : "") + "." + format.fileExtension
         let image = try await document.rendered(originalOnly: originalOnly, scale: originalOnly ? 1 : document.outputScale, opaque: format == .jpeg)
         let data = try await Task.detached(priority: .userInitiated) { try StyleCompositor.encode(image, format: format, quality: quality) }.value
-        return PreparedExport(data: data, format: format, suggestedName: filename)
+        try Task.checkCancellation()
+        guard revision == document.outputRevision else { throw DeliveryIssue.changedBeforeSaving }
+        return PreparedExport(data: data, format: format, suggestedName: filename, revision: revision)
     }
     func writeExport(_ output: PreparedExport, to url: URL, document: CaptureDocument) async throws {
+        try Task.checkCancellation()
+        guard output.revision == document.outputRevision else { throw DeliveryIssue.changedBeforeSaving }
         let data = output.data
         try await Task.detached(priority: .utility) { try data.write(to: url, options: .atomic) }.value
+        document.saveError = nil
         store.update { $0.saveDirectory = url.deletingLastPathComponent().path }
-        document.message = "已保存 \(url.lastPathComponent)"
+        document.message = nil
+        document.savedMessage = output.revision == document.outputRevision
+            ? "已保存 \(url.lastPathComponent)" : "已保存之前的版本，请重新保存最新修改。"
     }
     func restoreThumbnail() {
         if let lastDocument { thumbnail.show(document: lastDocument, screen: NSScreen.main, app: self) }
     }
-    func restorePins() { pins.restoreInteraction() }
     func closePins() { pins.closeAll() }
     func existingDocument(_ id: UUID) -> CaptureDocument? {
         (editorWindows[id] as? CaptureEditorWindow)?.captureDocument ?? recentDocuments.first { $0.id == id }
@@ -411,7 +660,7 @@ final class AppController: NSObject, ObservableObject, NSWindowDelegate {
             recentDocuments.removeLast()
         }
     }
-    func clearRecent() { recentDocuments.removeAll(); lastDocument = nil }
+    func clearRecent() { thumbnail.dismiss(); recentDocuments.removeAll(); lastDocument = nil }
     func removeRecent(_ document: CaptureDocument) {
         recentDocuments.removeAll { $0.id == document.id }
         if lastDocument?.id == document.id { lastDocument = recentDocuments.first }
@@ -421,30 +670,43 @@ final class AppController: NSObject, ObservableObject, NSWindowDelegate {
         if let recentWindow { recentWindow.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true); return }
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 740, height: 550), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
         library.reload()
-        window.title = "截图库"; window.isReleasedWhenClosed = false; window.minSize = CGSize(width: 660, height: 420)
+        window.title = "截图库"; window.isReleasedWhenClosed = false; window.contentMinSize = CGSize(width: 660, height: 420)
         window.contentView = NSHostingView(rootView: RecentCapturesView(app: self))
         recentWindow = window; window.center(); window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
+    }
+    private func presentPin(_ document: CaptureDocument) async throws {
+        guard !pinning else { throw SelectionIssue.pinBusy }
+        pinning = true
+        defer { pinning = false }
+        let revision = document.outputRevision
+        let image = try await document.rendered()
+        try Task.checkCancellation()
+        guard !stopping, revision == document.outputRevision else { throw CancellationError() }
+        guard pins.show(image, document: document, app: self) else { throw SelectionIssue.pinLimit }
+        thumbnail.dismiss()
     }
     func pin(_ document: CaptureDocument) {
         guard !pinning else { return }
         popover.performClose(nil)
-        pinning = true
         pinTask = Task {
-            defer { pinning = false }
-            do {
-                let image = try await document.rendered()
-                try Task.checkCancellation()
-                guard !stopping else { return }
-                if pins.show(image, document: document, app: self) { thumbnail.dismiss() }
-                else { presentError("最多同时置顶 8 张图片，请先关闭一张。") }
-            }
+            do { try await presentPin(document) }
             catch is CancellationError {}
             catch { if !Task.isCancelled { presentError(error.localizedDescription) } }
         }
     }
     @discardableResult
-    func copyPinnedImage(_ image: CGImage) -> Bool {
-        do { try ClipboardService.write(image, to: clipboard); return true }
+    func copyPinnedImage(_ image: CGImage) async -> Bool {
+        let version = clipboard.changeCount
+        let worker = Task.detached(priority: .userInitiated) {
+            try Task.checkCancellation()
+            return try ClipboardService.encode(image)
+        }
+        do {
+            let payload = try await withTaskCancellationHandler(operation: { try await worker.value }, onCancel: { worker.cancel() })
+            guard !Task.isCancelled, !stopping, clipboard.changeCount == version else { return false }
+            try ClipboardService.write(payload, to: clipboard)
+            return true
+        } catch is CancellationError { return false }
         catch { presentError(error.localizedDescription); return false }
     }
     func recognize(_ document: CaptureDocument) { showEditor(document); document.showingRecognition = true }
@@ -529,7 +791,7 @@ final class AppController: NSObject, ObservableObject, NSWindowDelegate {
                 guard !stopping else { return }
                 let window = presetsWindow ?? NSWindow(contentRect: CGRect(x: 0, y: 0, width: 920, height: 640), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
                 if presetsWindow == nil { window.center() }
-                window.title = "样式预设"; window.isReleasedWhenClosed = false; window.minSize = CGSize(width: 820, height: 570)
+                window.title = "样式预设"; window.isReleasedWhenClosed = false; window.contentMinSize = CGSize(width: 820, height: 570)
                 window.contentView = NSHostingView(rootView: PresetsView(store: store, app: self, source: source, document: document))
                 presetsWindow = window; window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
             } catch is CancellationError {}
@@ -549,8 +811,11 @@ final class AppController: NSObject, ObservableObject, NSWindowDelegate {
         window.isReleasedWhenClosed = false; window.delegate = self
         window.minSize = NSSize(width: 900, height: 640)
         window.contentView = NSHostingView(rootView: EditorView(document: document, store: store, app: self))
-        window.setFrameAutosaveName("CaptureEditor")
-        if !window.setFrameUsingName("CaptureEditor") { window.center() }
+        if CommandLine.arguments.contains("--self-check") { window.center() }
+        else {
+            window.setFrameAutosaveName("CaptureEditor")
+            if !window.setFrameUsingName("CaptureEditor") { window.center() }
+        }
         editorWindows[document.id] = window
         window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
     }
@@ -569,7 +834,8 @@ final class AppController: NSObject, ObservableObject, NSWindowDelegate {
         alert.accessoryView = accessory; alert.window.initialFirstResponder = field
         while alert.runModal() == .alertFirstButtonReturn {
             if store.savePreset(name: field.stringValue, style: document.style, makeDefault: makeDefault.state == .on) != nil {
-                document.message = "已保存预设「\(String(field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40)))」" + (makeDefault.state == .on ? "，已设为截图默认" : "")
+                document.message = nil
+                document.savedMessage = "已保存预设「\(String(field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40)))」" + (makeDefault.state == .on ? "，已设为截图默认" : "")
                 return
             }
             alert.alertStyle = .warning
@@ -616,10 +882,9 @@ final class AppController: NSObject, ObservableObject, NSWindowDelegate {
         popover.performClose(nil)
         loginItem.refresh()
         if let settingsWindow { settingsWindow.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true); return }
-        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 520, height: 530),
-                              styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        window.styleMask.insert(.resizable); window.minSize = CGSize(width: 520, height: 450)
-        window.setContentSize(CGSize(width: 580, height: 720))
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 580, height: 720),
+                              styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+        window.contentMinSize = CGSize(width: 520, height: 450)
         window.title = "Capture 设置"; window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: SettingsView(store: store, app: self))
         settingsWindow = window; window.center(); window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
@@ -656,6 +921,11 @@ final class AppController: NSObject, ObservableObject, NSWindowDelegate {
         }
     }
     func windowWillClose(_ notification: Notification) {
+        if let collage = notification.object as? CollageWindow {
+            collage.model?.cancel()
+            collageWindows.removeAll { $0 === collage }
+            return
+        }
         guard let window = notification.object as? NSWindow,
               let key = editorWindows.first(where: { $0.value === window })?.key else { return }
         editorWindows.removeValue(forKey: key)

@@ -11,9 +11,33 @@ final class RecorderView: NSView {
     private var observers: [NSObjectProtocol] = []
     private var pendingKey: UInt16?
     private var pendingModifiers: UInt32 = 0
-    private var recordingText = "按下快捷键…"
+    private var recordingText = "按下快捷键…" {
+        didSet { if oldValue != recordingText { refreshValue() } }
+    }
 
-    override var acceptsFirstResponder: Bool { true }
+    // The native role is a button, but its value also conveys the current shortcut
+    // and the changing prompt while the user records a new one.
+    private var displayedValue: String { isRecording ? recordingText : shortcut.display }
+    private func refreshValue() {
+        setAccessibilityValue(displayedValue)
+        NSAccessibility.post(element: self, notification: .valueChanged)
+        needsDisplay = true
+    }
+
+    func updateShortcut(_ value: Shortcut) {
+        shortcut = value
+        setAccessibilityValue(displayedValue)
+        needsDisplay = true
+    }
+
+    var enabled = true {
+        didSet {
+            setAccessibilityEnabled(enabled)
+            if !enabled && isRecording { endRecording() }
+            if enabled != oldValue { needsDisplay = true }
+        }
+    }
+    override var acceptsFirstResponder: Bool { enabled }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseDown(with event: NSEvent) { beginRecording() }
     override func viewWillMove(toWindow newWindow: NSWindow?) {
@@ -23,7 +47,7 @@ final class RecorderView: NSView {
     override func resignFirstResponder() -> Bool { endRecording(releaseFocus: false); return true }
 
     func beginRecording() {
-        guard !isRecording, let window, window.makeFirstResponder(self) else { return }
+        guard enabled, !isRecording, let window, window.makeFirstResponder(self) else { return }
         isRecording = true; pendingKey = nil; pendingModifiers = 0; waitingForRelease = false
         recordingText = "按下快捷键…"
         // Local monitors run before menu key equivalents. A responder override
@@ -44,7 +68,7 @@ final class RecorderView: NSView {
             MainActor.assumeIsolated { self?.endRecording(releaseFocus: false) }
         })
         onRecordingChange?(true)
-        needsDisplay = true
+        refreshValue()
     }
     func endRecording(releaseFocus: Bool = true) {
         guard isRecording else { return }
@@ -53,7 +77,7 @@ final class RecorderView: NSView {
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
         observers.removeAll()
         onRecordingChange?(false)
-        needsDisplay = true
+        refreshValue()
         if releaseFocus, window?.firstResponder === self { window?.makeFirstResponder(nil) }
     }
     /// Shared by the local monitor, responder fallback, and isolated native checks.
@@ -75,7 +99,6 @@ final class RecorderView: NSView {
                 let modifiers = Self.carbonModifiers(event.modifierFlags)
                 let glyphs = Shortcut(keyCode: 0, modifiers: modifiers, keyLabel: "").display
                 recordingText = glyphs.isEmpty ? "按下快捷键…" : glyphs + "…"
-                needsDisplay = true
             }
             return true
         }
@@ -83,17 +106,16 @@ final class RecorderView: NSView {
         if event.keyCode == 53 { endRecording(); return true }
         if event.isARepeat || waitingForRelease { return true }
         guard let candidate = Self.shortcut(from: event) else {
-            recordingText = "请加 ⌘、⌥ 或 ⌃"; needsDisplay = true; return true
+            recordingText = "请加 ⌘、⌥ 或 ⌃"; return true
         }
         if onChange?(candidate) != nil {
-            recordingText = "组合已占用，请重试"; needsDisplay = true; return true
+            recordingText = "组合已占用，请重试"; return true
         }
         shortcut = candidate
         pendingKey = event.keyCode
         pendingModifiers = candidate.modifiers
         waitingForRelease = true
         recordingText = candidate.display + " · 松开完成"
-        needsDisplay = true
         // Keep Capture's hotkey suspended until the primary key is released;
         // holding the new combination must not start a screenshot immediately.
         return true
@@ -122,7 +144,12 @@ final class RecorderView: NSView {
         let shortcut = Shortcut(keyCode: UInt32(event.keyCode), modifiers: modifiers, keyLabel: label)
         return shortcut.isValid ? shortcut : nil
     }
-    override func keyDown(with event: NSEvent) { if !consume(event) { super.keyDown(with: event) } }
+    override func keyDown(with event: NSEvent) {
+        if !isRecording, [36, 49].contains(event.keyCode), event.modifierFlags.intersection([.command, .control, .option]).isEmpty {
+            beginRecording()
+        } else if !consume(event) { super.keyDown(with: event) }
+    }
+    override func accessibilityPerformPress() -> Bool { beginRecording(); return isRecording }
     override func keyUp(with event: NSEvent) { if !consume(event) { super.keyUp(with: event) } }
     override func flagsChanged(with event: NSEvent) { if !consume(event) { super.flagsChanged(with: event) } }
     override func cancelOperation(_ sender: Any?) { endRecording() }
@@ -131,15 +158,21 @@ final class RecorderView: NSView {
     }
     override func draw(_ dirtyRect: NSRect) {
         NSColor.controlBackgroundColor.setFill()
-        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 7, yRadius: 7)
+        let inset: CGFloat = isRecording ? 1 : 0.5
+        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: inset, dy: inset), xRadius: 8, yRadius: 8)
         path.fill()
-        (isRecording ? NSColor.controlAccentColor : NSColor.separatorColor).setStroke()
+        (isRecording ? CaptureTheme.accentNS : NSColor.labelColor.withAlphaComponent(0.14)).setStroke()
         path.lineWidth = isRecording ? 2 : 1; path.stroke()
-        let text = isRecording ? recordingText : shortcut.display
-        let paragraph = NSMutableParagraphStyle(); paragraph.alignment = .center
-        (text as NSString).draw(in: bounds.insetBy(dx: 4, dy: 8), withAttributes: [
+        let text = displayedValue as NSString
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .center
+        paragraph.lineBreakMode = .byTruncatingTail
+        let attributes: [NSAttributedString.Key: Any] = [
             .font: NSFont.systemFont(ofSize: isRecording ? 12 : 14, weight: .medium),
-            .foregroundColor: NSColor.labelColor, .paragraphStyle: paragraph
-        ])
+            .foregroundColor: enabled ? NSColor.labelColor : NSColor.disabledControlTextColor, .paragraphStyle: paragraph
+        ]
+        let height = ceil(text.size(withAttributes: attributes).height)
+        text.draw(in: CGRect(x: 6, y: bounds.midY - height/2, width: max(0, bounds.width-12), height: height),
+                  withAttributes: attributes)
     }
 }

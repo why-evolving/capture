@@ -83,28 +83,36 @@ struct SystemLoginItemService: LoginItemServicing {
 struct LoginItemSettingsView: View {
     @ObservedObject var controller: LoginItemController
     var body: some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("启动与常驻").font(.headline)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                StudioLabel("登录时启动", systemImage: "power")
+                    .font(.system(size: 13, weight: .medium))
+                Spacer()
+                if controller.isUpdating { ProgressView().controlSize(.small) }
                 Toggle("登录时启动", isOn: Binding(get: { controller.status.requested }, set: { enabled in
                     Task { await controller.setEnabled(enabled) }
                 }))
+                .labelsHidden().toggleStyle(.switch).controlSize(.small)
                 .disabled(controller.isUpdating)
                 .accessibilityIdentifier("login-at-launch")
-                HStack(alignment: .top, spacing: 7) {
-                    if controller.isUpdating { ProgressView().controlSize(.small) }
-                    else { Image(systemName: controller.status == .enabled ? "checkmark.circle" : controller.status == .requiresApproval ? "clock" : "info.circle") }
-                    Text(controller.isUpdating ? "正在更新登录项…" : controller.status.message)
-                        .fixedSize(horizontal: false, vertical: true)
-                }.font(.caption).foregroundStyle(controller.status == .requiresApproval ? Color.orange : .secondary)
-                if let error = controller.errorText { Text(error).font(.caption).foregroundStyle(.orange).textSelection(.enabled) }
-                if controller.status == .requiresApproval || controller.errorText != nil {
-                    HStack {
-                        Button("打开系统登录项") { controller.openSettings() }
-                        Button("刷新状态") { controller.refresh() }.disabled(controller.isUpdating)
-                    }
+            }.frame(minHeight: 28)
+            if let error = controller.errorText {
+                Text(error).textSelection(.enabled).foregroundStyle(.orange)
+            } else if controller.status == .requiresApproval {
+                Text(controller.status.message).foregroundStyle(.orange)
+            } else {
+                Text(controller.isUpdating ? "正在更新登录项…" : controller.status.message)
+                    .foregroundStyle(.secondary)
+            }
+            if controller.status == .requiresApproval || controller.errorText != nil {
+                HStack(spacing: 8) {
+                    Button("打开系统登录项") { controller.openSettings() }
+                    Button("刷新状态") { controller.refresh() }.disabled(controller.isUpdating)
                 }
-            }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
-        }.onAppear { controller.refresh() }
+            }
+        }.font(.system(size: 12)).frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16).background(CaptureTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(CaptureTheme.border))
+            .onAppear { controller.refresh() }
     }
 }

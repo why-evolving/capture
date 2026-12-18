@@ -67,7 +67,17 @@ public struct SelectionGrid: Codable, Equatable, Sendable {
   }
 }
 
+extension Annotation {
+  public static let selectionOrder:[AnnotationKind]=[.spotlight,.highlight,.blur,.pixelate,.redact,.arrow,.line,.rectangle,.ellipse,.pen,.counter,.text,.callout,.watermark]
+}
 extension FrozenFrame {
+  public func partialText(in selection:CGRect,marks:[Annotation])->Bool {
+    marks.contains { m in
+      guard m.kind.isText else {return false}
+      let box=m.bounds.pixels(in:pointSize)
+      return box.intersects(selection) && !selection.insetBy(dx:-0.001,dy:-0.001).contains(box)
+    }
+  }
   /// Rebase shapes, not their endpoints, onto the actual integer-pixel crop.
   public func edits(for selection: CGRect, marks: [Annotation]) -> ImageEdits {
     var result = ImageEdits()
@@ -79,15 +89,26 @@ extension FrozenFrame {
     func local(_ p: UnitPoint) -> UnitPoint {
       UnitPoint((p.x * full.width - r.minX) / r.width, (p.y * full.height - r.minY) / r.height)
     }
-    for kind in [AnnotationKind.pixelate, .redact, .arrow, .rectangle] {
+    for kind in Annotation.selectionOrder {
       for var m in marks where m.kind == kind {
-        let pad = kind == .arrow ? max(14, m.lineWidth * 3.6) + m.lineWidth : m.lineWidth
+        let pad = kind == .arrow ? max(14, m.lineWidth * 3.6) + m.lineWidth : (kind == .counter ? max(16,m.lineWidth*4) : m.lineWidth)
+        if kind.isText && !r.insetBy(dx:-0.001,dy:-0.001).contains(m.bounds.pixels(in:full.size)) {continue}
         guard m.bounds.pixels(in: full.size).insetBy(dx: -pad, dy: -pad).intersects(r) else {
           continue
         }
+        m.points = m.points?.map(local)
         m.start = local(m.start)
         m.end = local(m.end)
-        m.selectionGrid = grid
+        if kind == .highlight {
+          // A filled rectangle can be clipped exactly; store a normal editor
+          // highlight readable by previous v3 clients, without a grid phase.
+          m.start = m.start.clamped
+          m.end = m.end.clamped
+          guard m.start.x != m.end.x, m.start.y != m.end.y else { continue }
+        } else {
+          m.selectionGrid = grid
+        }
+        result.captureScale = scale
         result.annotations.append(m)
       }
     }

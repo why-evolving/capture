@@ -3,6 +3,30 @@ import SwiftUI
 
 private typealias FieldFocus<Value: Hashable> = SwiftUI.FocusState<Value>
 
+enum StudioMetrics {
+    static let height: CGFloat = 32
+    static let radius: CGFloat = 8
+    static let symbolWidth: CGFloat = 16
+}
+
+/// Center the pair as a unit. A symbol's ink width must not displace the text column.
+struct StudioLabel: View {
+    let title: String
+    let symbol: String
+
+    init(_ title: String, systemImage: String) {
+        self.title = title
+        self.symbol = systemImage
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: symbol).frame(width: StudioMetrics.symbolWidth).accessibilityHidden(true)
+            Text(title).lineLimit(1)
+        }
+    }
+}
+
 /// Native popup tracking and accessibility, shared with the selection inspector.
 struct CaptureChoice<Value: Hashable>: NSViewRepresentable {
     let title: String
@@ -28,7 +52,7 @@ struct CaptureChoice<Value: Hashable>: NSViewRepresentable {
         popup.setAccessibilityLabel(title); popup.toolTip = title
     }
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: CapturePopup, context: Context) -> CGSize? {
-        CGSize(width: proposal.width ?? max(90, nsView.intrinsicContentSize.width), height: 30)
+        CGSize(width: proposal.width ?? max(90, nsView.intrinsicContentSize.width), height: StudioMetrics.height)
     }
     final class Coordinator: NSObject {
         var owner: CaptureChoice
@@ -75,6 +99,7 @@ private final class CaptureSwatchWell: NSColorWell {
 }
 
 struct CaptureSegments<Value: Hashable>: View {
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.isEnabled) private var isEnabled
     let title: String
     @Binding var selection: Value
@@ -83,18 +108,30 @@ struct CaptureSegments<Value: Hashable>: View {
         self.title = title; _selection = selection; self.options = options
     }
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 0) {
             ForEach(Array(options.enumerated()), id: \.offset) { _, option in
+                let selected = selection == option.0
                 Button { selection = option.0 } label: {
-                    Text(option.1).font(.system(size: 11, weight: selection == option.0 ? .semibold : .regular))
-                        .foregroundStyle(selection == option.0 ? CaptureTheme.accent : Color.secondary)
-                        .frame(maxWidth: .infinity, minHeight: 27).contentShape(Rectangle())
-                        .background(selection == option.0 ? CaptureTheme.surface : .clear, in: RoundedRectangle(cornerRadius: 6))
-                        .shadow(color: .black.opacity(selection == option.0 ? 0.05 : 0), radius: 2, y: 1)
+                    Text(option.1)
+                        .font(.system(size: 12, weight: selected ? .semibold : .regular))
+                        .foregroundStyle(selected ? CaptureTheme.accentText : Color.primary.opacity(0.72))
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, minHeight: StudioMetrics.height - 4)
+                        .background {
+                            if selected {
+                                RoundedRectangle(cornerRadius: 6).fill(scheme == .dark ? Color.white.opacity(0.10) : CaptureTheme.surface)
+                                    .shadow(color: .black.opacity(0.09), radius: 1.5, y: 1)
+                            }
+                        }
+                        .contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityLabel(title + " · " + option.1)
-                    .accessibilityValue(selection == option.0 ? "已选中" : "未选中")
+                    .accessibilityValue(selected ? "已选中" : "未选中")
+                    .accessibilityAddTraits(selected ? .isSelected : [])
             }
-        }.padding(3).background(CaptureTheme.canvas, in: RoundedRectangle(cornerRadius: 9))
+        }
+        .padding(2).frame(height: StudioMetrics.height)
+        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: StudioMetrics.radius))
+        .opacity(isEnabled ? 1 : 0.5)
         .onKeyPress(.leftArrow) { move(-1); return .handled }
         .onKeyPress(.rightArrow) { move(1); return .handled }
     }
@@ -105,12 +142,13 @@ struct CaptureSegments<Value: Hashable>: View {
 }
 
 struct CaptureFieldStyle: TextFieldStyle {
+    var trailingInset: CGFloat = 10
     @FieldFocus private var focused: Bool
     func _body(configuration: TextField<Self._Label>) -> some View {
         configuration.textFieldStyle(.plain).font(.system(size: 12)).focused($focused)
-            .padding(.horizontal, 9).padding(.vertical, 7)
+            .padding(.leading, 10).padding(.trailing, trailingInset).padding(.vertical, 5).frame(minHeight: StudioMetrics.height)
             .background(CaptureTheme.surface, in: RoundedRectangle(cornerRadius: 7))
-            .overlay(RoundedRectangle(cornerRadius: 7).stroke(focused ? CaptureTheme.accent.opacity(0.7) : CaptureTheme.border, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(focused ? CaptureTheme.accent.opacity(0.7) : CaptureTheme.border, lineWidth: 1))
     }
 }
 
@@ -168,8 +206,21 @@ private final class StudioSliderCell: NSSliderCell {
 
 /// Keep AppKit's title/image, focus and target/action rendering; style its backing surface.
 final class CapturePanelButton: NSButton {
+    override var alignmentRectInsets: NSEdgeInsets { .init() }
     override var allowsVibrancy: Bool { false }
     var primary = false { didSet { updateSurface() } }
+    var quiet = false { didSet { updateSurface() } }
+    private var hovering = false
+    private var hoverArea:NSTrackingArea?
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let hoverArea { removeTrackingArea(hoverArea); self.hoverArea=nil }
+        guard quiet else { return }
+        let area = NSTrackingArea(rect:.zero,options:[.activeAlways,.mouseEnteredAndExited,.inVisibleRect],owner:self)
+        addTrackingArea(area);hoverArea=area
+    }
+    override func mouseEntered(with event:NSEvent) { hovering=true;updateSurface() }
+    override func mouseExited(with event:NSEvent) { hovering=false;updateSurface() }
     override var state: NSControl.StateValue { didSet { updateSurface() } }
     override var isEnabled: Bool { didSet { updateSurface() } }
     convenience init(caption: String, target: AnyObject?, action: Selector?) {
@@ -187,17 +238,21 @@ final class CapturePanelButton: NSButton {
     override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); updateSurface() }
     private func updateSurface() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.cornerRadius = 8; layer?.borderWidth = primary ? 0 : 0.7
+            layer?.cornerRadius = 8; layer?.borderWidth = primary || (quiet && state != .on) ? 0 : 0.7
             let surface = primary ? CaptureTheme.accentNS : (state == .on ? CaptureTheme.accentNS.withAlphaComponent(0.08) : NSColor.controlBackgroundColor)
-            layer?.backgroundColor = surface.cgColor
+            layer?.backgroundColor = (quiet && state != .on ? NSColor.labelColor.withAlphaComponent(hovering && isEnabled ? 0.07 : 0) : surface).cgColor
             layer?.borderColor = NSColor.labelColor.withAlphaComponent(0.09).cgColor
             layer?.opacity = isEnabled ? 1 : 0.4
-            contentTintColor = primary ? .white : (state == .on ? CaptureTheme.accentNS : .labelColor)
+            contentTintColor = primary ? .white : (state == .on ? CaptureTheme.accentTextNS : .labelColor)
         }
     }
 }
 
 final class CapturePopup: NSPopUpButton {
+    // The standard borderless cell extends 5 pt left of its alignment rect on macOS 27.
+    // Our cell draws its own bezel over the full bounds, so layout and ink must coincide.
+    override var alignmentRectInsets: NSEdgeInsets { .init() }
+    var summarySwatch:NSImage? { didSet { needsDisplay=true } }
     override var wantsUpdateLayer: Bool { false }
     override func draw(_ dirtyRect: NSRect) { effectiveAppearance.performAsCurrentDrawingAppearance { cell?.draw(withFrame: bounds, in: self) } }
     override var allowsVibrancy: Bool { false }
@@ -206,14 +261,29 @@ final class CapturePopup: NSPopUpButton {
 }
 private final class StudioPopupCell: NSPopUpButtonCell {
     override func draw(withFrame frame: NSRect, in controlView: NSView) {
-        let rect = frame.insetBy(dx: 0.5, dy: 1)
-        NSColor.controlBackgroundColor.setFill(); let path = NSBezierPath(roundedRect: rect, xRadius: 7, yRadius: 7); path.fill()
-        NSColor.separatorColor.withAlphaComponent(0.5).setStroke(); path.lineWidth = 0.7; path.stroke()
+        let rect = frame.insetBy(dx: 0.5, dy: 0.5)
+        NSColor.controlBackgroundColor.setFill(); let path = NSBezierPath(roundedRect: rect, xRadius: StudioMetrics.radius, yRadius: StudioMetrics.radius); path.fill()
+        NSColor.labelColor.withAlphaComponent(0.12).setStroke(); path.lineWidth = 1; path.stroke()
         let paragraph = NSMutableParagraphStyle(); paragraph.lineBreakMode = .byTruncatingTail
-        let font = NSFont.systemFont(ofSize: 11.5, weight: .medium)
+        let font = NSFont.systemFont(ofSize: frame.height >= 32 ? 12 : 11.5, weight: .medium)
         let textHeight = (title as NSString).size(withAttributes: [.font: font]).height
-        (title as NSString).draw(in: CGRect(x: rect.minX + 10, y: rect.midY - textHeight / 2, width: max(0, rect.width - 32), height: textHeight), withAttributes: [.font: font, .foregroundColor: NSColor.labelColor.withAlphaComponent(isEnabled ? 1 : 0.4), .paragraphStyle: paragraph])
-        NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)?.draw(in: CGRect(x: rect.maxX - 18, y: rect.midY - 4, width: 8, height: 8))
+        var inset:CGFloat=10
+        if let image=(controlView as? CapturePopup)?.summarySwatch,rect.width>=78 {
+            image.draw(in:CGRect(x:rect.minX+7,y:rect.midY-6,width:18,height:12),from:.zero,operation:.sourceOver,fraction:1,respectFlipped:true,hints:nil)
+            inset=29
+        }
+        (title as NSString).draw(in: CGRect(x: rect.minX + inset, y: rect.midY - textHeight / 2, width: max(0, rect.width - inset - 22), height: textHeight), withAttributes: [.font: font, .foregroundColor: NSColor.labelColor.withAlphaComponent(isEnabled ? 1 : 0.4), .paragraphStyle: paragraph])
+        let chevron = NSBezierPath()
+        let x = frame.maxX - 14, y = frame.midY
+        let dy: CGFloat = controlView.isFlipped ? 1.5 : -1.5
+        chevron.move(to: CGPoint(x: x - 3, y: y - dy))
+        chevron.line(to: CGPoint(x: x, y: y + dy))
+        chevron.line(to: CGPoint(x: x + 3, y: y - dy))
+        chevron.lineWidth = 1.4
+        chevron.lineCapStyle = .round
+        chevron.lineJoinStyle = .round
+        NSColor.labelColor.withAlphaComponent(isEnabled ? 0.62 : 0.3).setStroke()
+        chevron.stroke()
     }
 }
 
@@ -235,7 +305,11 @@ final class CaptureNativeSegments: NSSegmentedControl {
 private final class StudioSegmentCell: NSSegmentedCell {
     override func draw(withFrame frame: NSRect, in controlView: NSView) {
         // Native drawing computes segment hit regions before our surface is painted.
-        NSGraphicsContext.saveGraphicsState(); super.draw(withFrame: frame, in: controlView); NSGraphicsContext.restoreGraphicsState()
+        // A system bezel can extend outside the nominal frame, particularly on macOS 27.
+        NSGraphicsContext.saveGraphicsState()
+        NSBezierPath(rect: frame).addClip()
+        super.draw(withFrame: frame, in: controlView)
+        NSGraphicsContext.restoreGraphicsState()
         CaptureTheme.chromeNS.setFill(); NSBezierPath(rect: frame).fill()
         CaptureTheme.canvasNS.setFill(); NSBezierPath(roundedRect: frame.insetBy(dx: 0.5, dy: 1), xRadius: 8, yRadius: 8).fill()
         guard segmentCount > 0 else { return }
@@ -248,7 +322,9 @@ private final class StudioSegmentCell: NSSegmentedCell {
             let text = label(forSegment: index) ?? ""
             let font = NSFont.systemFont(ofSize: 11, weight: isSelected(forSegment: index) ? .semibold : .regular)
             let size = (text as NSString).size(withAttributes: [.font: font])
-            (text as NSString).draw(at: CGPoint(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2), withAttributes: [.font: font, .foregroundColor: isSelected(forSegment: index) ? CaptureTheme.accentNS : NSColor.secondaryLabelColor])
+            let color = isSelected(forSegment: index) ? CaptureTheme.accentTextNS : NSColor.secondaryLabelColor
+            (text as NSString).draw(at: CGPoint(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2),
+                                    withAttributes: [.font: font, .foregroundColor: isEnabled ? color : NSColor.disabledControlTextColor])
         }
     }
 }

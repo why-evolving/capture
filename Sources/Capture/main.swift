@@ -31,7 +31,9 @@ MainActor.assumeIsolated {
  if let index = CommandLine.arguments.firstIndex(of: "--self-check"), CommandLine.arguments.count > index + 1 {
     application.setActivationPolicy(.accessory)
     let directory = URL(fileURLWithPath: CommandLine.arguments[index + 1])
-    DispatchQueue.global().asyncAfter(deadline: .now() + (CommandLine.arguments.contains("--recording-only") ? 120:60)) {
+    // Allow for cold Vision startup in the OCR and combined UI suites, not just a loading frame.
+    let shortSuite = ["--floating-only", "--login-item-only", "--editor-performance"].contains(where: CommandLine.arguments.contains)
+    DispatchQueue.global().asyncAfter(deadline: .now() + (shortSuite ? 60 : 120)) {
         let failure = ["result": "failed", "error": "原生自检超时；请检查 interaction-phase.txt。"]
         if let data = try? JSONSerialization.data(withJSONObject: failure, options: .prettyPrinted) {
             try? data.write(to: directory.appendingPathComponent("checks-failure.json"), options: .atomic)

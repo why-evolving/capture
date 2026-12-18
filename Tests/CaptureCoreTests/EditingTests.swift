@@ -174,7 +174,7 @@ private func rgb(_ image: CGImage, x: Int, y: Int) throws -> [Int] {
     for y in 30...56 { #expect(try rgb(partial,x:116,y:y) == rgb(expected,x:116,y:y)) }
     let project = CaptureProject(name:"Fixture",originalPNG:try StyleCompositor.encode(crop),style:CaptureStyle(),useStyle:false,edits:edits)
     let restored = try CaptureProject.decode(project.encoded())
-    #expect(restored.version == 2 && restored.edits == edits && restored.edits.annotations[0].end.x>1)
+    #expect(restored.version == 3 && restored.edits.captureScale == 2 && restored.edits == edits && restored.edits.annotations[0].end.x>1)
     #expect(try restored.image().width == 120)
 }
 
@@ -193,4 +193,39 @@ private func rgb(_ image: CGImage, x: Int, y: Int) throws -> [Int] {
     }
     #expect(try rgb(moved,x:122,y:64).allSatisfy{$0<20})
     #expect(try rgb(image,x:143,y:87) != rgb(moved,x:122,y:64))
+}
+
+@Test func selectionGeometryUsesVisibleContours() {
+    let size=CGSize(width:300,height:300)
+    var mark=Annotation(kind:.arrow,start:UnitPoint(0.1,0.1),end:UnitPoint(0.9,0.9))
+    #expect(!mark.hits(CGPoint(x:90,y:220),size:size,pixelsToPoints:1))
+    #expect(mark.hits(CGPoint(x:150,y:150),size:size,pixelsToPoints:1))
+    mark.kind = .rectangle
+    #expect(!mark.hits(CGPoint(x:150,y:150),size:size,pixelsToPoints:1))
+    mark.resize(handle:1,to:UnitPoint(0.7,0.2))
+    #expect(mark.start==UnitPoint(0.1,0.2) && mark.end==UnitPoint(0.7,0.9))
+    var rotated=ImageEdits();rotated.quarterTurns=1
+    #expect(mark.hits(CGPoint(x:240,y:120),size:size,pixelsToPoints:1,edits:rotated))
+}
+
+@Test func selectionRebasesPathsAndProtectsTextAndMasks() throws {
+    let source=try patternedImage(width:200,height:200)
+    let frame=try FrozenFrame(image:source,pointSize:CGSize(width:100,height:100))
+    var pen=Annotation(kind:.pen,start:UnitPoint(0.1,0.4),end:UnitPoint(0.9,0.5))
+    pen.points=[pen.start,UnitPoint(0.5,0.3),pen.end]
+    let text=Annotation(kind:.text,start:UnitPoint(0.1,0.2),end:UnitPoint(0.4,0.5),text:"hidden")
+    let mask=Annotation(kind:.pixelate,start:UnitPoint(0.4,0.4),end:UnitPoint(0.6,0.6))
+    let crop=CGRect(x:20,y:20,width:60,height:60)
+    #expect(frame.partialText(in:crop,marks:[text]))
+    let edits=frame.edits(for:crop,marks:[pen,text,mask])
+    #expect(edits.annotations.map(\.kind)==[.pixelate,.pen])
+    #expect(edits.annotations[1].points![0].x<0 && edits.annotations[1].points![1].x==0.5)
+    #expect(edits.recognitionEdits.annotations[0].kind == .redact && edits.annotations[0].kind == .pixelate)
+    let png=try StyleCompositor.encode(frame.cropped(to:crop))
+    var project=CaptureProject(name:"demo",originalPNG:png,style:CaptureStyle(),useStyle:false,edits:edits)
+    #expect(try CaptureProject.decode(project.encoded()).edits==edits)
+    project.version=2
+    #expect(!project.isValid)
+    project.edits.annotations.removeLast();project.edits.captureScale=nil
+    #expect(try CaptureProject.decode(project.encoded()).version==2)
 }

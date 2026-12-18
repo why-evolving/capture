@@ -73,7 +73,16 @@ import CaptureCore
         field.validateEditing()
         try require(field.stringValue == "#123ABC", "对齐修正破坏了原生文本录入")
         window.makeFirstResponder(nil)
-        let checks = ["floating-toolbar-row-centers-and-margins", "floating-rendered-icons-and-labels-centered", "floating-hex-display-and-editor-alignment"]
+        let tasks = SelectionTaskBar(frame: .zero)
+        toolbar.inspector.isHidden = true
+        toolbar.addSubview(tasks)
+        tasks.show(.image, in: toolbar.bounds, selection: nil)
+        toolbar.layoutSubtreeIfNeeded()
+        toolbar.cacheDisplay(in: toolbar.bounds, to: rendered)
+        for (index, button) in tasks.buttons.enumerated() {
+            try ink(button, name: "task-\(index)", color: index == 0 ? "blue" : "dark", horizontal: true)
+        }
+        let checks = ["floating-toolbar-row-centers-and-margins", "floating-rendered-icons-and-labels-centered", "floating-hex-display-and-editor-alignment", "floating-task-symbol-title-centers"]
         try JSONSerialization.data(withJSONObject: ["result":"passed", "checks":checks, "measurements":measurements, "scope":"Generated AppKit controls, native backing scale, cache-display ink bounds and local field-editor input; excludes hardware mouse and personal screenshots."], options:[.prettyPrinted,.sortedKeys]).write(to: directory.appendingPathComponent("floating-alignment.json"))
         return checks
     }

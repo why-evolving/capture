@@ -8,6 +8,10 @@ final class RecordingEngine: NSObject, SCStreamDelegate {
   private var stream: SCStream?
   private var micSession: AVCaptureSession?
   private(set) var writer: RecordingWriter?
+  init(writer: RecordingWriter? = nil) {
+    self.writer = writer
+    super.init()
+  }
   private var stopping = false
   var onError: ((String) -> Void)?
   func start(
@@ -15,11 +19,12 @@ final class RecordingEngine: NSObject, SCStreamDelegate {
     entry: RecordingEntry, excludeOwnAudio: Bool = true,
     onProgress: @escaping (Double) -> Void = { _ in }
   ) async throws {
-    guard stream == nil else { throw RecordingError.message("已有录屏正在进行。") }
+    guard stream == nil, writer == nil else { throw RecordingError.message("已有录屏正在进行。") }
+    let options = options.effective
     let config = SCStreamConfiguration()
     config.width = Int(size.width)
     config.height = Int(size.height)
-    config.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(options.framesPerSecond))
+    config.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(options.captureFPS))
     config.pixelFormat = kCVPixelFormatType_32BGRA
     config.queueDepth = 5
     config.showsCursor = options.includeCursor

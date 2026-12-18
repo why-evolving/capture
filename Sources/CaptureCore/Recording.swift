@@ -24,7 +24,41 @@ public enum RecordingQuality: String, Codable, CaseIterable, Sendable {
     self == .standard ? CGSize(width: 1920, height: 1080) : CGSize(width: 3840, height: 2160)
   }
 }
+public enum RecordingFormat: String, Codable, Sendable, CaseIterable {
+  case mp4, gif
+  public var label: String { self == .gif ? "GIF" : "视频" }
+}
+
+public enum GIFProfile: String, Codable, Sendable, CaseIterable {
+  case compact, clear
+  public var maximumEdge: Int { self == .compact ? 640 : 960 }
+  public var fps: Int { self == .compact ? 10 : 15 }
+  public var label: String { self == .compact ? "轻巧" : "清晰" }
+  public var detail: String { "\(label) · \(maximumEdge) px · \(fps) fps" }
+}
+
 public struct RecordingOptions: Codable, Equatable, Sendable {
+  // Optional on disk: pre-GIF preferences and recordings remain MP4.
+  public var format: RecordingFormat?
+  public var gifQuality: GIFProfile?
+  public var gifLimit: Int?
+  public var isGIF: Bool { format == .gif }
+  public var gifProfile: GIFProfile { gifQuality ?? .compact }
+  public var gifSeconds: Int { gifLimit ?? 10 }
+  public static let gifLimits = [5, 10, 15]
+  public var captureFPS: Int { isGIF ? gifProfile.fps : framesPerSecond }
+  public var durationLimit: Double { isGIF ? Double(gifSeconds) : RecordingLimits.maximumSeconds }
+
+  /// Never modify saved video preferences when preparing a silent session.
+  public var effective: Self {
+    guard isGIF else { return self }
+    var silent = self
+    silent.computerAudio = false
+    silent.microphone = false
+    silent.microphoneID = nil
+    return silent
+  }
+
   public var scope: RecordingScope = .area
   public var quality: RecordingQuality = .standard
   public var framesPerSecond = 30
@@ -45,7 +79,8 @@ public struct RecordingOptions: Codable, Equatable, Sendable {
     return value
   }
   public var isValid: Bool {
-    [30, 60].contains(framesPerSecond) && [0, 3, 5].contains(countdown) && shortcut.isValid
+    Self.gifLimits.contains(gifSeconds) && [30, 60].contains(framesPerSecond)
+      && [0, 3, 5].contains(countdown) && shortcut.isValid
       && computerVolume.isFinite && (0...1).contains(computerVolume) && microphoneVolume.isFinite
       && (0...1).contains(microphoneVolume)
       && (microphoneID == nil || (!microphoneID!.isEmpty && microphoneID!.count <= 512))
@@ -54,18 +89,21 @@ public struct RecordingOptions: Codable, Equatable, Sendable {
     guard isValid, source.width.isFinite, source.height.isFinite, source.width >= 16,
       source.height >= 16, source.width <= 32000, source.height <= 32000
     else { return nil }
-    let limit = quality.maximumSize
+    let edge = CGFloat(gifProfile.maximumEdge)
+    let limit = isGIF ? CGSize(width: edge, height: edge) : quality.maximumSize
     let factor = min(
       1,
       min(
         max(limit.width, limit.height) / max(source.width, source.height),
         min(limit.width, limit.height) / min(source.width, source.height)))
-    return CGSize(
+    let size = CGSize(
       width: max(2, floor(source.width * factor / 2) * 2),
       height: max(2, floor(source.height * factor / 2) * 2))
+    return isGIF && min(size.width, size.height) < 16 ? nil : size
   }
   public var audioLabel: String {
-    [computerAudio ? "电脑声音" : nil, microphone ? "麦克风" : nil].compactMap { $0 }.joined(
+    if isGIF { return "无声循环" }
+    return [computerAudio ? "电脑声音" : nil, microphone ? "麦克风" : nil].compactMap { $0 }.joined(
       separator: " + "
     ).nilIfEmpty ?? "静音"
   }

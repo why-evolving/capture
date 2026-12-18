@@ -5,264 +5,475 @@ import SwiftUI
 
 struct RecordingSetupView: View {
   @ObservedObject var controller: RecordingController
-  private func option<T>(_ key: WritableKeyPath<RecordingOptions, T>) -> Binding<T> {
-    Binding(
-      get: { controller.options[keyPath: key] }, set: { controller.options[keyPath: key] = $0 })
-  }
+
+  private var options: RecordingOptions { controller.options }
+
   var body: some View {
     VStack(spacing: 0) {
-      HStack(spacing: 12) {
-        Image(systemName: "record.circle").font(.system(size: 26, weight: .light)).foregroundStyle(
-          CaptureTheme.accent)
-        VStack(alignment: .leading, spacing: 5) {
-          Text("录制屏幕").font(.system(size: 22, weight: .semibold))
-          Text("录下操作，也录下你的讲解。").font(.system(size: 12)).foregroundStyle(.secondary)
-        }
-        Spacer()
-      }.padding(24)
+      header
       ScrollView {
-        VStack(alignment: .leading, spacing: 16) {
-          RecordingModePicker(controller: controller)
-          HStack(spacing: 10) {
-            ForEach(RecordingScope.allCases, id: \.self) { scope in
-              Button {
-                controller.chooseScope(scope)
-              } label: {
-                VStack(alignment: .leading, spacing: 7) {
-                  Label(scope.label, systemImage: scope.symbol).font(
-                    .system(size: 13, weight: .semibold))
-                  Text(scope == .area ? "只录需要的部分" : scope == .window ? "跟随一个窗口" : "记录整个屏幕").font(
-                    .system(size: 10)
-                  ).foregroundStyle(.secondary)
-                }.frame(maxWidth: .infinity, alignment: .leading).padding(14).background(
-                  controller.options.scope == scope
-                    ? CaptureTheme.accent.opacity(0.06) : CaptureTheme.surface,
-                  in: RoundedRectangle(cornerRadius: 11)
-                ).overlay(
-                  RoundedRectangle(cornerRadius: 11).stroke(
-                    controller.options.scope == scope ? CaptureTheme.accent : CaptureTheme.border,
-                    lineWidth: 1))
-              }.buttonStyle(.plain).accessibilityLabel("录制" + scope.label).accessibilityValue(
-                controller.options.scope == scope ? "已选中" : "未选中")
-            }
-          }
-          HStack {
-            VStack(alignment: .leading, spacing: 5) {
-              Text(controller.targetLabel).font(.system(size: 12, weight: .medium))
-              Text("录制实时画面，不套用截图美化预设").font(.system(size: 10)).foregroundStyle(.secondary)
-            }
-            Spacer()
-            if controller.options.scope != .display {
-              Button("框选录屏") { controller.beginQuick() }
-            }
-          }.padding(14).background(CaptureTheme.surface, in: RoundedRectangle(cornerRadius: 11))
-          VStack(spacing: 14) {
-            audioRow(
-              "电脑声音", detail: "应用播放的声音，可能包含其他应用", symbol: "speaker.wave.2",
-              enabled: option(\.computerAudio), volume: option(\.computerVolume))
-            Divider()
-            audioRow(
-              "麦克风", detail: "添加旁白，开始录制时才会收音", symbol: "mic", enabled: option(\.microphone),
-              volume: option(\.microphoneVolume))
-            HStack(spacing: 8) {
-              CaptureChoice(
-                "麦克风设备",
-                selection: Binding(
-                  get: { controller.options.microphoneID ?? "" },
-                  set: { controller.options.microphoneID = $0.isEmpty ? nil : $0 }),
-                options: [("", "系统默认麦克风")]
-                  + controller.devices.map { ($0.uniqueID, $0.localizedName) })
-              Button {
-                controller.refreshDevices()
-              } label: {
-                Image(systemName: "arrow.clockwise").frame(width: 12)
-              }.help("刷新麦克风设备").accessibilityLabel("刷新麦克风设备")
-            }.disabled(!controller.options.microphone)
-          }.padding(16).background(CaptureTheme.surface, in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(CaptureTheme.border))
-          HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 7) {
-              Text("画质上限").font(.caption).foregroundStyle(.secondary)
-              CaptureChoice(
-                "录屏画质", selection: option(\.quality),
-                options: RecordingQuality.allCases.map { ($0, $0.label) })
-            }
-            VStack(alignment: .leading, spacing: 7) {
-              Text("帧率").font(.caption).foregroundStyle(.secondary)
-              CaptureChoice(
-                "录屏帧率", selection: option(\.framesPerSecond),
-                options: [(30, "30 fps"), (60, "60 fps")])
-            }.frame(width: 120)
-          }
-          HStack {
-            Toggle("包含鼠标指针", isOn: option(\.includeCursor)).font(.system(size: 12))
-            Spacer()
-            Text("倒计时").font(.system(size: 11)).foregroundStyle(.secondary)
-            CaptureChoice(
-              "录屏倒计时", selection: option(\.countdown), options: [(0, "立即"), (3, "3 秒"), (5, "5 秒")]
-            ).frame(width: 100)
-          }
-          Text("MP4 · H.264 · 最长60分钟 · 全程保存在本机").font(.system(size: 10)).foregroundStyle(.tertiary)
-          if !controller.recent.isEmpty {
-            Divider()
-            Text("最近录屏").font(.system(size: 12, weight: .semibold))
-            ForEach(controller.recent.prefix(20)) { entry in
-              HStack {
-                Image(systemName: entry.completed ? "play.rectangle" : "arrow.clockwise.circle")
-                  .foregroundStyle(entry.completed ? CaptureTheme.accent : Color.orange)
-                VStack(alignment: .leading, spacing: 4) {
-                  Text(entry.title).font(.system(size: 11))
-                  Text(entry.completed ? "本地作品 · 可另存" : "原片保留 · 可重试导出").font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Button(entry.completed ? "预览" : "重试") {
-                  Task { await controller.showResult(entry) }
-                }
-                Button {
-                  controller.delete(entry)
-                } label: {
-                  Image(systemName: "trash").frame(width: 12)
-                }.accessibilityLabel("删除这段本地录屏").help("删除本地作品")
-              }
-            }
-            if controller.recent.count > 20 {
-              Button("在Finder中查看全部 \(controller.recent.count) 段录屏") {
-                NSWorkspace.shared.open(controller.root)
-              }
-            }
-          }
-        }.padding(.horizontal, 24).padding(.bottom, 20).disabled(controller.isBusy)
+        if controller.showingRecent {
+          recent
+            .padding(.horizontal, 24).padding(.bottom, 8)
+            .disabled(controller.isBusy || controller.fileBusy)
+        } else {
+          VStack(spacing: 16) {
+            common
+            if options.isGIF { gif } else { video }
+          }.padding(.horizontal, 24).padding(.bottom, 8)
+            .disabled(controller.isBusy || controller.fileBusy)
+        }
       }
+      .id(controller.showingRecent)
       if let error = controller.error {
-        VStack(alignment: .leading, spacing: 8) {
-          Text(error).font(.system(size: 11)).foregroundStyle(.orange).fixedSize(
-            horizontal: false, vertical: true)
-          HStack {
-            Button("屏幕权限设置") { controller.store.openPermissionSettings() }
-            Button("麦克风权限设置") {
-              NSWorkspace.shared.open(
-                URL(
-                  string:
-                    "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!)
-            }.disabled(controller.isBusy)
-          }
-        }.padding(12).frame(maxWidth: .infinity, alignment: .leading).background(
-          Color.orange.opacity(0.05)
-        ).padding(.horizontal, 24)
+        RecordingProblem(controller: controller, message: error)
+          .padding(.horizontal, 24).padding(.bottom, 12)
+          .disabled(controller.isBusy)
       }
-      Divider()
-      HStack {
-        Text(controller.options.shortcut.display + " 呼出 / 停止").font(.system(size: 10))
-          .foregroundStyle(.secondary)
-        Spacer()
-        Button(controller.isBusy ? "取消准备" : "关闭") {
-          if controller.isBusy {
-            controller.cancelPreparation()
-          } else {
-            NSApp.keyWindow?.performClose(nil)
-          }
-        }.disabled(controller.phase == .starting || controller.phase == .finishing)
-        Button(
-          controller.isBusy
-            ? controller.stateLabel
-            : (controller.options.scope == .display ? "开始录屏" : "框选录屏")
-        ) { controller.beginQuick() }.buttonStyle(CaptureActionStyle(primary: true)).disabled(
-          controller.isBusy
-        ).keyboardShortcut(.defaultAction)
-      }.padding(20)
-    }.frame(minWidth: 560, minHeight: 620).background(CaptureTheme.chrome).buttonStyle(
-      CaptureActionStyle()
-    ).tint(CaptureTheme.accent)
+      footer
+    }
+    .font(.system(size: 12))
+    .frame(minWidth: 560, minHeight: 620)
+    .background(CaptureTheme.chrome)
+    .buttonStyle(CaptureActionStyle()).tint(CaptureTheme.accent)
   }
-  private func audioRow(
-    _ title: String, detail: String, symbol: String, enabled: Binding<Bool>, volume: Binding<Double>
-  ) -> some View {
+
+  private var header: some View {
     HStack(spacing: 12) {
-      Image(systemName: symbol).font(.system(size: 17)).foregroundStyle(
-        enabled.wrappedValue ? CaptureTheme.accent : Color.secondary
-      ).frame(width: 24)
-      VStack(alignment: .leading, spacing: 5) {
-        Text(title).font(.system(size: 12, weight: .medium))
-        Text(detail).font(.system(size: 10)).foregroundStyle(.secondary)
+      VStack(alignment: .leading, spacing: 4) {
+        Text(controller.showingRecent ? "最近作品" : "录制屏幕")
+          .font(.system(size: 21, weight: .semibold))
+        Text(
+          controller.showingRecent
+            ? "本机保存的视频、动图和待恢复原片"
+            : options.isGIF ? "GIF · 无声循环 · 仅保存在本机" : "MP4 · 最长 60 分钟 · 仅保存在本机"
+        )
+        .foregroundStyle(.secondary)
       }
       Spacer(minLength: 8)
-      CaptureSlider(value: volume, in: 0...1).frame(width: 85).disabled(!enabled.wrappedValue)
-        .accessibilityLabel(title + "音量")
-      Text("\(Int(volume.wrappedValue*100))%").font(.system(size: 10, design: .monospaced))
-        .foregroundStyle(.secondary).frame(width: 32, alignment: .trailing)
-      Toggle(title, isOn: enabled).labelsHidden().toggleStyle(.switch).controlSize(.small)
+      if !controller.showingRecent {
+        RecordingFormatPicker(controller: controller).frame(width: 132)
+      }
+      Button {
+        controller.showingRecent.toggle()
+        if controller.showingRecent { controller.refreshRecent() }
+      } label: {
+        StudioLabel(
+          controller.showingRecent ? "录屏设置" : "最近作品",
+          systemImage: controller.showingRecent ? "arrow.left" : "clock")
+      }.disabled(controller.isBusy)
+    }.padding(.horizontal, 24).padding(.vertical, 16)
+  }
+
+  private var common: some View {
+    group {
+      row("录制范围", symbol: "viewfinder") {
+        CaptureSegments(
+          "录制范围", selection: Binding(get: { options.scope }, set: controller.chooseScope),
+          options: RecordingScope.allCases.map { ($0, $0.label) })
+      }
+      VStack(alignment: .leading, spacing: 6) {
+        row("开始方式", symbol: "record.circle") {
+          RecordingStartPicker(controller: controller)
+        }
+        Text(RecordingStartPicker.hint(adjusted: options.allowsRecordingAdjustment))
+          .font(.system(size: 11)).foregroundStyle(.secondary).padding(.leading, 116)
+      }
+      row("倒计时", symbol: "timer") {
+        CaptureSegments(
+          "开始前倒计时", selection: controller.optionBinding(\.countdown),
+          options: [(0, "立即"), (3, "3 秒"), (5, "5 秒")])
+      }
+      row("鼠标指针", symbol: "cursorarrow") {
+        HStack {
+          RecordingDemoMenu(demo: controller.demo)
+          Spacer()
+          Toggle("包含鼠标指针", isOn: controller.optionBinding(\.includeCursor))
+            .toggleStyle(.switch).controlSize(.small)
+        }
+      }
     }
   }
+
+  private var video: some View {
+    group {
+      row("画面质量", symbol: "display") {
+        HStack(spacing: 8) {
+          CaptureChoice(
+            "录屏画质上限", selection: controller.optionBinding(\.quality),
+            options: RecordingQuality.allCases.map { ($0, $0.label) })
+          CaptureChoice(
+            "录屏帧率", selection: controller.optionBinding(\.framesPerSecond),
+            options: [(30, "30 fps"), (60, "60 fps")]
+          ).frame(width: 112)
+        }
+      }
+      audioRow(
+        "电脑声音", symbol: "speaker.wave.2",
+        enabled: controller.optionBinding(\.computerAudio),
+        volume: controller.optionBinding(\.computerVolume)
+      )
+      .help("录下电脑播放的声音，可能包含其他应用")
+      audioRow(
+        "麦克风", symbol: "mic",
+        enabled: controller.optionBinding(\.microphone),
+        volume: controller.optionBinding(\.microphoneVolume)
+      )
+      .help("开始录制时才会收音")
+      row("输入设备", symbol: "waveform") {
+        RecordingDevicePicker(controller: controller)
+      }
+    }
+  }
+
+  private var gif: some View {
+    group {
+      row("动图画质", symbol: "photo") {
+        GIFProfilePicker(controller: controller)
+      }
+      row("时长上限", symbol: "stopwatch") {
+        GIFDurationPicker(controller: controller)
+      }
+      Divider()
+      StudioLabel(
+        options.gifProfile == .compact
+          ? "轻巧适合聊天分享。到时自动停止，也可提前结束。"
+          : "清晰适合演示文字。到时自动停止，也可提前结束。",
+        systemImage: "repeat"
+      )
+      .foregroundStyle(.secondary)
+    }
+  }
+
+  private func group<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+    VStack(alignment: .leading, spacing: 12) {
+      content()
+    }
+    .padding(.vertical, 12).padding(.horizontal, 16)
+    .background(CaptureTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(CaptureTheme.border))
+  }
+
+  private func row<Content: View>(
+    _ title: String, symbol: String, @ViewBuilder control: () -> Content
+  ) -> some View {
+    HStack(spacing: 12) {
+      StudioLabel(title, systemImage: symbol)
+        .font(.system(size: 12, weight: .medium)).frame(width: 104, alignment: .leading)
+      control().frame(maxWidth: .infinity)
+    }.frame(minHeight: StudioMetrics.height)
+  }
+
+  private func audioRow(
+    _ title: String, symbol: String, enabled: Binding<Bool>, volume: Binding<Double>
+  ) -> some View {
+    row(title, symbol: symbol) {
+      HStack(spacing: 16) {
+        RecordingVolume(title: title + "音量", enabled: enabled.wrappedValue, value: volume)
+        Toggle(title, isOn: enabled).labelsHidden().toggleStyle(.switch).controlSize(.small)
+      }
+    }
+  }
+
+  @ViewBuilder private var recent: some View {
+    if controller.recent.isEmpty {
+      ContentUnavailableView(
+        "还没有录屏", systemImage: "film.stack",
+        description: Text("录制完成的视频和 GIF 会保留在这里。")
+      )
+      .frame(maxWidth: .infinity, minHeight: 280)
+    } else {
+      LazyVStack(spacing: 0) {
+        ForEach(controller.recent) { entry in
+          if entry.id != controller.recent.first?.id { Divider().padding(.leading, 60) }
+          recentRow(entry)
+        }
+      }
+      .background(CaptureTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+      .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(CaptureTheme.border))
+    }
+  }
+
+  private func recentRow(_ entry: RecordingEntry) -> some View {
+    HStack(spacing: 12) {
+      let icon =
+        entry.completed
+        ? (entry.options.isGIF ? "repeat" : "play.rectangle") : "arrow.clockwise.circle"
+      let color = entry.completed ? CaptureTheme.accent : Color.orange
+      Image(systemName: icon)
+        .font(.system(size: 15, weight: .medium)).foregroundStyle(color)
+        .frame(width: 32, height: 32)
+        .background(color.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+        .accessibilityHidden(true)
+      VStack(alignment: .leading, spacing: 4) {
+        HStack(spacing: 8) {
+          Text(entry.fileExtension.uppercased()).fontWeight(.semibold)
+            .frame(width: 30, alignment: .leading)
+          Text(entry.title).monospacedDigit()
+        }
+        Text(entry.detail).font(.system(size: 11)).foregroundStyle(.secondary)
+      }
+      Spacer(minLength: 8)
+      HStack(spacing: 8) {
+        Button(entry.completed ? "预览" : "重试导出") {
+          Task { await controller.showResult(entry) }
+        }
+        Button {
+          controller.delete(entry)
+        } label: {
+          Image(systemName: "trash").frame(width: 12)
+        }.accessibilityLabel("删除这段本地录屏").help("删除本地作品")
+      }
+    }
+    .padding(.horizontal, 16).padding(.vertical, 12)
+  }
+
+  private var startTitle: String {
+    if controller.isBusy { return controller.stateLabel }
+    switch options.scope {
+    case .display: return options.allowsRecordingAdjustment ? "确认全屏" : "录制全屏"
+    case .window: return "选择窗口"
+    case .area: return "框选范围"
+    }
+  }
+
+  private var footer: some View {
+    HStack(spacing: 8) {
+      StudioLabel(options.shortcut.display + "  呼出或停止录制", systemImage: "keyboard")
+        .foregroundStyle(.secondary)
+      Spacer(minLength: 8)
+      Button(controller.isBusy ? "取消准备" : "关闭") {
+        if controller.isBusy {
+          controller.cancelPreparation()
+        } else {
+          NSApp.keyWindow?.performClose(nil)
+        }
+      }.disabled(controller.phase == .starting || controller.phase == .finishing)
+      if controller.showingRecent {
+        Button {
+          NSWorkspace.shared.open(controller.root)
+        } label: {
+          StudioLabel("在 Finder 中打开", systemImage: "folder")
+        }.disabled(controller.isBusy || controller.recent.isEmpty)
+      } else {
+        Button {
+          controller.beginQuick()
+        } label: {
+          StudioLabel(startTitle, systemImage: options.scope.symbol)
+        }.buttonStyle(CaptureActionStyle(primary: true))
+          .disabled(controller.isBusy || controller.fileBusy).keyboardShortcut(.defaultAction)
+      }
+    }
+    .padding(.horizontal, 24).padding(.vertical, 16)
+    .background(CaptureTheme.surface)
+    .overlay(alignment: .top) { Divider() }
+  }
 }
+
 struct RecordingHUD: View {
   @ObservedObject var controller: RecordingController
+
   var body: some View {
-    HStack(spacing: 14) {
-      Circle().fill(controller.phase == .paused ? Color.orange : Color.red).frame(
-        width: 8, height: 8)
+    let options = controller.activeOptions
+    let paused = controller.phase == .paused
+    let countdown = controller.phase == .countdown
+    let status = paused ? Color.orange : (controller.isRecording ? Color.red : CaptureTheme.accent)
+    HStack(spacing: 8) {
+      ZStack {
+        Circle().fill(status.opacity(0.10))
+        if options.isGIF {
+          Circle().trim(from: 0, to: min(1, controller.seconds / options.durationLimit))
+            .stroke(status, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+            .rotationEffect(.degrees(-90))
+        }
+        Image(
+          systemName: paused
+            ? "pause.fill" : countdown ? "timer" : options.isGIF ? "repeat" : "record.circle"
+        )
+        .foregroundStyle(status).font(.system(size: 16, weight: .medium))
+      }.frame(width: 32, height: 32).accessibilityHidden(true)
+      VStack(alignment: .leading, spacing: 2) {
+        Text(countdown ? "即将开始" : controller.stateLabel)
+          .font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
+        Text(countdown ? "\(controller.countdown) 秒" : controller.elapsedLabel)
+          .font(.system(size: 18, weight: .semibold)).monospacedDigit()
+      }.frame(width: 78, alignment: .leading)
+      Divider().frame(height: 32)
       VStack(alignment: .leading, spacing: 4) {
-        Text(controller.stateLabel).font(.system(size: 11, weight: .medium))
-        Text(controller.phase == .countdown ? "\(controller.countdown)" : controller.elapsedLabel)
-          .font(.system(size: 19, weight: .medium, design: .monospaced))
-      }.frame(width: 96, alignment: .leading)
-      VStack(alignment: .leading, spacing: 4) {
-        Label(controller.options.computerAudio ? "电脑声音 开" : "电脑声音 关", systemImage: "speaker.wave.2")
-        Label(controller.options.microphone ? "麦克风 开" : "麦克风 关", systemImage: "mic")
-      }.font(.system(size: 10)).foregroundStyle(.secondary)
-      Spacer(minLength: 0)
+        if options.isGIF {
+          Text("GIF · \(options.gifProfile.label)").fontWeight(.medium)
+          Text("无声 · \(options.gifSeconds) 秒自动停止").foregroundStyle(.secondary)
+        } else {
+          Text("MP4 · \(options.quality == .high ? "4K" : "1080p") · \(options.captureFPS) fps")
+            .fontWeight(.medium)
+          if controller.isRecording {
+            RecordingMeterRow(meters: controller.signals, options: options, paused: paused)
+          } else {
+            Text(options.audioLabel).foregroundStyle(.secondary)
+          }
+        }
+      }.font(.system(size: 12)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
       if controller.isRecording {
-        Button(controller.phase == .paused ? "继续" : "暂停") { controller.togglePause() }
+        RecordingDrawingButton(demo: controller.demo).disabled(paused).frame(width: 32)
+      }
+      actions
+    }
+    .padding(.horizontal, 16).frame(width: 510, height: 72)
+    .background(CaptureTheme.chrome, in: RoundedRectangle(cornerRadius: 16))
+    .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(CaptureTheme.border))
+    .buttonStyle(CaptureActionStyle()).tint(CaptureTheme.accent)
+  }
+
+  @ViewBuilder private var actions: some View {
+    if controller.isRecording {
+      let paused = controller.phase == .paused
+      HStack(spacing: 8) {
+        Button {
+          controller.togglePause()
+        } label: {
+          StudioLabel(paused ? "继续" : "暂停", systemImage: paused ? "play.fill" : "pause.fill")
+            .frame(maxWidth: .infinity)
+        }
         Button {
           Task { await controller.finish() }
         } label: {
-          Label("停止", systemImage: "stop.fill")
+          StudioLabel("停止", systemImage: "stop.fill").frame(maxWidth: .infinity)
         }.buttonStyle(CaptureActionStyle(primary: true, destructive: true))
-      } else if controller.phase == .countdown {
-        Button("调整") { controller.adjustPreparation() }
-        Button("取消") { controller.cancelPreparation() }
-      } else {
-        ProgressView().controlSize(.small)
-      }
-    }.padding(.horizontal, 18).frame(width: 510, height: 72).background(
-      CaptureTheme.chrome, in: RoundedRectangle(cornerRadius: 15)
-    ).overlay(RoundedRectangle(cornerRadius: 15).stroke(CaptureTheme.border)).buttonStyle(
-      CaptureActionStyle()
-    ).tint(CaptureTheme.accent)
+          .help("停止并保存（\(controller.options.shortcut.display)）")
+      }.frame(width: 160)
+    } else if controller.phase == .countdown {
+      HStack(spacing: 8) {
+        Button {
+          controller.adjustPreparation()
+        } label: {
+          StudioLabel("调整", systemImage: "viewfinder").frame(maxWidth: .infinity)
+        }
+        Button {
+          controller.cancelPreparation()
+        } label: {
+          StudioLabel("取消", systemImage: "xmark").frame(maxWidth: .infinity)
+        }
+      }.frame(width: 160)
+    } else {
+      ProgressView().controlSize(.small).frame(width: 32)
+    }
   }
 }
+
+private typealias RecordingViewState<Value> = SwiftUI.State<Value>
+
 struct RecordingResultView: View {
   @ObservedObject var controller: RecordingController
+  @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
   let entry: RecordingEntry
+  @RecordingViewState private var playback = RecordingGIFPlayback()
+
   var body: some View {
+    if let clip = controller.editingClip {
+      RecordingClipView(controller: controller, entry: entry, clip: Binding(
+        get: { controller.editingClip ?? clip },
+        set: { updated in
+          guard !controller.fileBusy, controller.result == entry, controller.editingClip != nil
+          else { return }
+          controller.editingClip = updated
+        }))
+    } else {
+      result
+    }
+  }
+
+  private var result: some View {
     VStack(alignment: .leading, spacing: 16) {
-      HStack {
-        Text("录屏已完成").font(.system(size: 20, weight: .semibold))
-        Spacer()
-        Text("MP4").font(.caption).foregroundStyle(.secondary)
+      HStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: 6) {
+          HStack(spacing: 8) {
+            Text(entry.isClip ? "剪辑副本已保存" : "已保存到最近作品").font(.system(size: 19, weight: .semibold))
+            Text(entry.fileExtension.uppercased()).font(.system(size: 11, weight: .semibold))
+              .foregroundStyle(CaptureTheme.accentText).padding(.horizontal, 8).padding(.vertical, 4)
+              .background(CaptureTheme.accent.opacity(0.09), in: Capsule())
+          }
+          Text(controller.resultInfo).font(.system(size: 12)).monospacedDigit().foregroundStyle(
+            .secondary)
+        }
+        Spacer(minLength: 0)
+        StudioLabel("拖出文件", systemImage: "arrow.up.forward.square")
+          .font(.system(size: 12)).padding(.horizontal, 10).frame(height: 32)
+          .foregroundStyle(.secondary).contentShape(Rectangle())
+          .overlay(
+            RoundedRectangle(cornerRadius: 8).strokeBorder(
+              Color.secondary.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+          )
+          .help("将文件拖到其他应用或文件夹")
+          .onDrag {
+            NSItemProvider(contentsOf: entry.url) ?? NSItemProvider(object: entry.url as NSURL)
+          }
       }
-      RecordingPlayer(url: entry.url).frame(minHeight: 280).background(
-        CaptureTheme.canvas, in: RoundedRectangle(cornerRadius: 12)
-      ).clipShape(RoundedRectangle(cornerRadius: 12))
-      Text(controller.resultInfo).font(.system(size: 11)).foregroundStyle(.secondary)
+      Group {
+        if entry.options.isGIF {
+          RecordingGIFPlayer(
+            url: entry.url, store: controller.store, systemReduceMotion: systemReduceMotion,
+            playback: playback)
+        } else {
+          RecordingPlayer(url: entry.url)
+        }
+      }.frame(maxWidth: .infinity, minHeight: 260, maxHeight: .infinity)
+        .background(CaptureTheme.canvas)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(CaptureTheme.border))
       if let error = controller.error {
-        Text(error).font(.system(size: 11)).foregroundStyle(.orange).fixedSize(
+        Text(error).font(.system(size: 12)).foregroundStyle(.orange).fixedSize(
           horizontal: false, vertical: true)
       }
-      HStack {
-        Button("再录一段") { controller.beginQuick() }
-        Spacer()
-        Button("Finder") { NSWorkspace.shared.activateFileViewerSelecting([entry.url]) }
-        Button("复制文件") { controller.copyResult(entry) }
-        Button("另存为…") { controller.saveResult(entry) }.buttonStyle(
-          CaptureActionStyle(primary: true))
+      HStack(spacing: 8) {
+        if entry.options.isGIF {
+          RecordingGIFTransport(playback: playback)
+        }
+        Button {
+          controller.selectFormat(entry.options.format ?? .mp4)
+          controller.beginQuick(forceAdjustment: controller.options.scope == .display)
+        } label: {
+          StudioLabel("再录一段", systemImage: "record.circle")
+        }
+        if !entry.options.isGIF {
+          Button {
+            controller.beginClip(entry)
+          } label: {
+            StudioLabel("剪辑", systemImage: "scissors")
+          }
+          .accessibilityLabel("剪辑")
+          .disabled(RecordingClip(duration: controller.resultDuration) == nil)
+          .help(controller.resultDuration < RecordingClip.minimum
+            ? "视频短于 0.1 秒，无法剪辑" : "裁剪视频副本或生成 GIF")
+        }
+        Spacer(minLength: 4)
+        if let feedback = controller.copyFeedback {
+          StudioLabel(feedback, systemImage: "checkmark.circle.fill")
+            .font(.system(size: 12)).foregroundStyle(CaptureTheme.accentText)
+        }
+        Button {
+          NSWorkspace.shared.activateFileViewerSelecting([entry.url])
+        } label: {
+          Image(systemName: "folder").frame(width: 12)
+        }.accessibilityLabel("在 Finder 中显示").help("在 Finder 中显示")
+        Button {
+          controller.copyResult(entry)
+        } label: {
+          StudioLabel(entry.options.isGIF ? "复制 GIF" : "复制文件", systemImage: "doc.on.doc")
+        }.keyboardShortcut("c", modifiers: .command)
+          .buttonStyle(CaptureActionStyle(primary: entry.options.isGIF))
+        Button {
+          controller.saveResult(entry)
+        } label: {
+          StudioLabel("另存为…", systemImage: "square.and.arrow.down")
+        }.buttonStyle(CaptureActionStyle(primary: !entry.options.isGIF))
+          .keyboardShortcut("s", modifiers: .command)
       }.disabled(controller.fileBusy)
-      Text("关闭仍保留本地作品，可从「录制屏幕 → 最近录屏」找回。").font(.system(size: 10)).foregroundStyle(.tertiary)
-    }.padding(24).frame(minWidth: 620, minHeight: 480).background(CaptureTheme.chrome).buttonStyle(
-      CaptureActionStyle()
-    ).tint(CaptureTheme.accent)
+    }
+    .padding(24).frame(minWidth: 620, minHeight: 480).background(CaptureTheme.chrome)
+    .buttonStyle(CaptureActionStyle()).tint(CaptureTheme.accent)
   }
 }
+
 struct RecordingPlayer: NSViewRepresentable {
   let url: URL
   func makeNSView(context: Context) -> RecordingPlayerHost { RecordingPlayerHost(url: url) }

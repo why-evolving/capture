@@ -27,17 +27,21 @@ public struct UnitRect: Codable, Equatable, Sendable {
 }
 
 public enum AnnotationKind: String, Codable, CaseIterable, Sendable {
-    case line, pen, spotlight, arrow, rectangle, ellipse, highlight, text, counter, redact, pixelate
+    case line, pen, spotlight, arrow, rectangle, ellipse, highlight, text, counter, callout, watermark, redact, pixelate, blur
+    public var isText: Bool { self == .text || self == .callout || self == .watermark }
+    public var isMask: Bool { self == .redact || self == .pixelate || self == .blur }
     public var label: String {
         switch self {
         case .line: return "直线"; case .pen: return "画笔"; case .spotlight: return "聚光"; case .arrow: return "箭头"; case .rectangle: return "矩形"; case .ellipse: return "椭圆"; case .highlight: return "高亮"
         case .text: return "文字"; case .counter: return "序号"; case .redact: return "遮挡"; case .pixelate: return "马赛克"
+        case .callout: return "标签"; case .watermark: return "水印"; case .blur: return "模糊"
         }
     }
     public var symbol: String {
         switch self {
         case .line: return "line.diagonal"; case .pen: return "pencil.tip"; case .spotlight: return "light.max"; case .arrow: return "arrow.up.right"; case .rectangle: return "rectangle"; case .ellipse: return "oval"; case .highlight: return "highlighter"
         case .text: return "textformat"; case .counter: return "1.circle"; case .redact: return "rectangle.fill"; case .pixelate: return "square.grid.3x3.fill"
+        case .callout: return "tag"; case .watermark: return "text.badge.checkmark"; case .blur: return "drop"
         }
     }
 }
@@ -52,6 +56,23 @@ public struct Annotation: Codable, Equatable, Identifiable, Sendable {
     public var text: String
     public var selectionGrid: SelectionGrid?
     public var points: [UnitPoint]? = nil
+    public var labelOnLeft: Bool?
+    public var opacity: Double?
+    public var blurRadius: Double?
+    public var isBrush: Bool { kind.isMask && points != nil }
+    public var effectiveOpacity: Double { opacity ?? 0.45 }
+    public var effectiveBlur: Double { blurRadius ?? 12 }
+    var requiresV4: Bool {
+        kind == .watermark || kind == .callout || kind == .blur || isBrush || (kind == .spotlight && selectionGrid != nil)
+    }
+    var validEffects: Bool {
+        guard labelOnLeft == nil || kind == .callout,
+              opacity == nil || (kind == .watermark && (0.1...1).contains(effectiveOpacity)),
+              blurRadius == nil || (kind == .blur && [6, 12, 24].contains(effectiveBlur)),
+              points == nil || kind == .pen || isBrush else { return false }
+        if isBrush && points?.isEmpty != false { return false }
+        return true
+    }
     public var textQuarterTurns = 0
     public var textFlipHorizontal = false
     public var textFlipVertical = false
@@ -71,21 +92,23 @@ public struct Annotation: Codable, Equatable, Identifiable, Sendable {
 }
 
 public struct ImageEdits: Codable, Equatable, Sendable {
+    public var captureScale: Double?
     public var crop = UnitRect()
     public var quarterTurns = 0
     public var flipHorizontal = false
     public var flipVertical = false
     public var annotations: [Annotation] = []
     public init() {}
-    public var isEmpty: Bool { self == ImageEdits() }
+    public var isEmpty: Bool { annotations.isEmpty && crop == UnitRect() && !flipHorizontal && !flipVertical && quarterTurns == 0 }
     public var isValid: Bool {
-        crop.isValid && (0...3).contains(quarterTurns) && annotations.count <= 500 && annotations.allSatisfy { item in
+        (captureScale.map { (1...3).contains($0) } ?? true) && crop.isValid && (0...3).contains(quarterTurns) && annotations.count <= 500 && annotations.allSatisfy { item in
             let range: ClosedRange<Double> = item.selectionGrid == nil ? 0...1 : -20000...20001
-            return (item.selectionGrid == nil || (item.selectionGrid!.valid && [.arrow,.rectangle,.pixelate,.redact].contains(item.kind))) &&
+            let pathRange = (item.kind == .pen || item.isBrush) && captureScale != nil ? range : 0...1
+            return (item.selectionGrid == nil || (item.selectionGrid!.valid && item.kind != .highlight && (captureScale == nil ? [.arrow,.rectangle,.pixelate,.redact] : Annotation.selectionOrder).contains(item.kind))) &&
             [item.start.x, item.start.y, item.end.x, item.end.y].allSatisfy { $0.isFinite && range.contains($0) } &&
             (item.points?.count ?? 0) <= 4096 && (item.kind != .pen || (item.points?.count ?? 0) >= 2) &&
-            (item.points ?? []).allSatisfy { $0.x.isFinite && $0.y.isFinite && (0...1).contains($0.x) && (0...1).contains($0.y) } &&
-            item.color.isValid && item.lineWidth.isFinite && (1...40).contains(item.lineWidth) && item.text.count <= 2000 && (0...3).contains(item.textQuarterTurns)
+            (item.points ?? []).allSatisfy { $0.x.isFinite && $0.y.isFinite && pathRange.contains($0.x) && pathRange.contains($0.y) } &&
+            item.validEffects && item.color.isValid && item.lineWidth.isFinite && (1...(item.isBrush ? 120 : 40)).contains(item.lineWidth) && item.text.count <= 2000 && (0...3).contains(item.textQuarterTurns)
         }
     }
     public func displayedSize(source: CGSize) -> CGSize {
@@ -134,19 +157,51 @@ public enum EditedImageRenderer {
         if !edits.annotations.isEmpty {
             let context = try makeContext(width: source.width, height: source.height)
             context.draw(source, in: CGRect(x: 0, y: 0, width: source.width, height: source.height))
+            let size = CGSize(width: source.width, height: source.height)
             var mosaic: (SelectionGrid, CGImage)?
+            var blurredSource: (Double, CGImage)?
+            var solidMasks = [Annotation]()
             for annotation in edits.annotations {
                 try Task.checkCancellation()
-                if let grid = annotation.selectionGrid, annotation.kind == .pixelate {
+                if annotation.kind == .redact { solidMasks.append(annotation) }
+                let protect = !solidMasks.isEmpty && [.blur, .pixelate].contains(annotation.kind)
+                if protect {
+                    // A later visual effect in the editor may sample the original,
+                    // but must never replace an earlier opaque redaction with it.
+                    context.saveGState()
+                    context.translateBy(x: 0, y: size.height)
+                    context.scaleBy(x: 1, y: -1)
+                    for mask in solidMasks {
+                        context.addRect(CGRect(origin: .zero, size: size))
+                        // A retraced brush winds over itself. Normalize it before inverting;
+                        // an even-odd fill alone makes holes exactly where strokes overlap.
+                        let path = mask.maskPath(in: size)
+                        context.addPath(mask.isBrush ? path.normalized(using: .winding) : path)
+                        context.clip(using: .evenOdd)
+                    }
+                    context.scaleBy(x: 1, y: -1)
+                    context.translateBy(x: 0, y: -size.height)
+                }
+                defer { if protect { context.restoreGState() } }
+                if annotation.kind == .blur {
+                    if blurredSource?.0 != annotation.effectiveBlur {
+                        blurredSource = (annotation.effectiveBlur, try blurred(source, radius: annotation.effectiveBlur))
+                    }
+                    context.saveGState()
+                    annotation.maskClip(in: context, size: size)
+                    context.draw(blurredSource!.1, in: CGRect(origin: .zero, size: size))
+                    context.restoreGState()
+                } else if (annotation.selectionGrid != nil || annotation.isBrush) && annotation.kind == .pixelate {
+                    let grid = annotation.selectionGrid ?? SelectionGrid()
                     if mosaic?.0 != grid { mosaic = (grid, try grid.miniature(source)) }
-                    let box = annotation.bounds.pixels(in: CGSize(width: source.width, height: source.height)).integral
-                    context.saveGState(); context.clip(to: CGRect(x: box.minX, y: CGFloat(source.height)-box.maxY, width: box.width, height: box.height))
+                    context.saveGState()
+                    annotation.maskClip(in: context, size: size)
                     context.interpolationQuality = .none
                     let tile = mosaic!.1
                     context.draw(tile, in: CGRect(x: -grid.x, y: source.height + grid.y - tile.height*SelectionGrid.step, width: tile.width*SelectionGrid.step, height: tile.height*SelectionGrid.step))
                     context.restoreGState()
                 } else {
-                    draw(annotation, in: context, size: CGSize(width: source.width, height: source.height), source: annotation.kind == .pixelate ? (context.makeImage() ?? source) : source)
+                    draw(annotation, in: context, size: size, source: annotation.kind == .pixelate ? (context.makeImage() ?? source) : source)
                 }
             }
             guard let image = context.makeImage() else { throw CaptureFailure.encoding }
@@ -174,7 +229,7 @@ public enum EditedImageRenderer {
                                       space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { throw CaptureFailure.imageTooLarge }
         return context
     }
-    private static func draw(_ annotation: Annotation, in context: CGContext, size: CGSize, source: CGImage) {
+    public static func draw(_ annotation: Annotation, in context: CGContext, size: CGSize, source: CGImage) {
         let start = CGPoint(x: annotation.start.x * size.width, y: (1 - annotation.start.y) * size.height)
         let end = CGPoint(x: annotation.end.x * size.width, y: (1 - annotation.end.y) * size.height)
         let bounds = annotation.bounds
@@ -206,7 +261,11 @@ public enum EditedImageRenderer {
         case .rectangle: context.stroke(rect)
         case .ellipse: context.strokeEllipse(in: rect)
         case .highlight: context.setAlpha(0.32); context.fill(rect)
-        case .redact: context.setFillColor(CGColor(gray: 0.06, alpha: 1)); context.fill(rect.integral)
+        case .redact, .blur:
+            // Unprepared effect previews fail closed; render() supplies the filtered buffer.
+            annotation.maskClip(in: context, size: size)
+            context.setFillColor(CGColor(gray: 0.06, alpha: 1))
+            context.fill(CGRect(origin: .zero, size: size))
         case .pixelate:
             let native = bounds.pixels(in: size).integral.intersection(CGRect(origin: .zero, size: size))
             if let region = source.cropping(to: native),
@@ -215,17 +274,8 @@ public enum EditedImageRenderer {
                 small.draw(region, in: CGRect(x: 0, y: 0, width: small.width, height: small.height))
                 if let image = small.makeImage() { context.interpolationQuality = .none; context.draw(image, in: rect) }
             }
-        case .text:
-            let font = max(16, width * 5)
-            let attributes: [NSAttributedString.Key: Any] = [NSAttributedString.Key(kCTFontAttributeName as String): CTFontCreateUIFontForLanguage(.emphasizedSystem, font, nil)!, NSAttributedString.Key(kCTForegroundColorAttributeName as String): annotation.color.cgColor]
-            let setter = CTFramesetterCreateWithAttributedString(NSAttributedString(string: annotation.text, attributes: attributes))
-            let localWidth = annotation.textQuarterTurns % 2 == 0 ? rect.width : rect.height
-            let localHeight = annotation.textQuarterTurns % 2 == 0 ? rect.height : rect.width
-            context.translateBy(x: rect.midX, y: rect.midY)
-            context.rotate(by: Double(annotation.textQuarterTurns) * .pi / 2)
-            context.scaleBy(x: annotation.textFlipHorizontal ? -1 : 1, y: annotation.textFlipVertical ? -1 : 1)
-            let box = CGRect(x: -localWidth / 2, y: -localHeight / 2, width: max(localWidth, font * 3), height: max(localHeight, font * 1.5))
-            CTFrameDraw(CTFramesetterCreateFrame(setter, CFRange(), CGPath(rect: box, transform: nil), nil), context)
+        case .text, .callout, .watermark:
+            drawText(annotation, in: context, rect: rect, font: max(16, width * 5))
         case .counter:
             let diameter = max(32, width * 8)
             let circle = CGRect(x: start.x - diameter / 2, y: start.y - diameter / 2, width: diameter, height: diameter)

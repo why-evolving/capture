@@ -5,29 +5,7 @@ import ScreenCaptureKit
 import SwiftUI
 
 @MainActor enum QuickRecordingChecks {
-  static func run(app: AppController, directory: URL) async throws {
-    guard CGPreflightScreenCaptureAccess(),
-      (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool
-        != true
-    else { throw DeveloperChecks.CheckBlocked("快捷录屏原生检查需要解锁与屏幕录制权限。") }
-    func require(_ value: Bool, _ text: String) throws {
-      if !value { throw DeveloperChecks.CheckFailure(text) }
-    }
-    var stage = "entry"
-    func wait(_ condition: () -> Bool) async throws {
-      for _ in 0..<150 {
-        if condition() { return }
-        try await Task.sleep(for: .milliseconds(40))
-      }
-      throw DeveloperChecks.CheckFailure("快捷录屏状态等待超时：\(stage)")
-    }
-    let c = app.recording
-    var transitions: [String] = []
-    let token = c.$phase.sink { transitions.append($0.rawValue) }
-    defer {
-      token.cancel()
-      c.shutdown()
-    }
+  static func prepareSample(_ c: RecordingController) async throws -> NSWindow {
     // The selection freeze is generated, not a desktop screenshot. Every display gets an owned bitmap.
     var frames: [CGDirectDisplayID: FrozenFrame] = [:]
     for screen in NSScreen.screens {
@@ -65,7 +43,7 @@ import SwiftUI
     own.backgroundColor = .systemBlue
     own.level = .floating
     own.orderFrontRegardless()
-    defer { own.close() }
+    defer { if c.capturePlan == nil { own.close() } }
     try await Task.sleep(for: .milliseconds(220))
     let content = try await SCShareableContent.excludingDesktopWindows(
       false, onScreenWindowsOnly: true)
@@ -79,6 +57,34 @@ import SwiftUI
           width: 400 * Double(filter.pointPixelScale), height: 240 * Double(filter.pointPixelScale)),
         sourceRect: nil, excludeOwnAudio: false)
     }
+    return own
+  }
+
+  static func run(app: AppController, directory: URL) async throws {
+    guard CGPreflightScreenCaptureAccess(),
+      (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool
+        != true
+    else { throw DeveloperChecks.CheckBlocked("快捷录屏原生检查需要解锁与屏幕录制权限。") }
+    func require(_ value: Bool, _ text: String) throws {
+      if !value { throw DeveloperChecks.CheckFailure(text) }
+    }
+    var stage = "entry"
+    func wait(_ condition: () -> Bool) async throws {
+      for _ in 0..<150 {
+        if condition() { return }
+        try await Task.sleep(for: .milliseconds(40))
+      }
+      throw DeveloperChecks.CheckFailure("快捷录屏状态等待超时：\(stage)")
+    }
+    let c = app.recording
+    var transitions: [String] = []
+    let token = c.$phase.sink { transitions.append($0.rawValue) }
+    defer {
+      token.cancel()
+      c.shutdown()
+    }
+    let own = try await prepareSample(c)
+    defer { own.close() }
     var options = RecordingOptions()
     options.computerAudio = false
     options.microphone = false
@@ -163,6 +169,18 @@ import SwiftUI
       c.phase == .selecting && v.rectangle == CGRect(x: 135, y: 115, width: 350, height: 220),
       "调整模式没有保留拖动或提前录制")
     try RecordingChecks.snapshot(try panel(), name: "quick-adjusted", directory: directory)
+    let range = v.rectangle
+    c.selectFormat(.gif)
+    c.setQuickOption(\.gifQuality, .clear)
+    try await Task.sleep(for: .milliseconds(100))
+    try require(
+      c.quickReady && c.phase == .selecting && v.rectangle == range
+        && c.options.isGIF && c.options.captureFPS == 15, "切换 GIF 改变选区或未更新画质")
+    try RecordingChecks.snapshot(try panel(), name: "quick-gif", directory: directory)
+    c.selectFormat(.mp4)
+    try require(
+      c.quickReady && v.rectangle == range && c.options.captureFPS == 60
+        && c.options.quality == .high && !c.options.isGIF, "切回视频丢失选区或参数")
     c.options.microphone = true
     c.audioAccess = RecordingAudioAccess(
       status: { .denied }, request: { false }, validateDevice: { _ in })
@@ -259,7 +277,8 @@ import SwiftUI
     try RecordingFiles.copy(result.url, to: directory.appendingPathComponent("quick-output.mp4"))
     try require(transitions.filter { $0 == "recording" }.count == 1, "快捷选择重复启动录制")
     let checks = [
-      "quick-entry-bypasses-setup", "quick-release-starts-countdown",
+      "quick-gif-preserves-selection", "quick-entry-bypasses-setup",
+      "quick-release-starts-countdown",
       "quick-inline-options-and-menu-level", "quick-adjust-preserves-range-and-default",
       "quick-drag-stays-in-selection", "quick-denial-recovers-inline",
       "quick-cancel-invalidates-old-countdown", "quick-window-retains-identity",

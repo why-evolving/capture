@@ -15,7 +15,7 @@ enum ClipboardService {
     }
     @MainActor static func write(_ payload:Encoded,to pasteboard:NSPasteboard) throws {
         let item = NSPasteboardItem()
-        item.setData(payload.png, forType: .png)
+        guard item.setData(payload.png, forType: .png) else { throw CaptureFailure.clipboard }
         if let tiff=payload.tiff { item.setData(tiff, forType: .tiff) }
         pasteboard.clearContents()
         guard pasteboard.writeObjects([item]) else { throw CaptureFailure.clipboard }

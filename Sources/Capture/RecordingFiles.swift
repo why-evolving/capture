@@ -1,6 +1,8 @@
 import AVFoundation
+import AppKit
 import CaptureCore
 import Foundation
+import UniformTypeIdentifiers
 
 struct RecordingEntry: Identifiable, Equatable, Sendable {
   let id: UUID
@@ -8,22 +10,65 @@ struct RecordingEntry: Identifiable, Equatable, Sendable {
   let created: Date
   let options: RecordingOptions
   var completed: Bool
-  var url: URL { directory.appendingPathComponent(completed ? "recording.mp4" : "source.mov") }
-  var title: String { created.formatted(date: .abbreviated, time: .shortened) }
+  var isClip = false
+  var fileExtension: String { options.isGIF ? "gif" : "mp4" }
+  var url: URL {
+    directory.appendingPathComponent(completed ? "recording." + fileExtension : "source.mov")
+  }
+  var title: String { created.formatted(date: .abbreviated, time: .standard) }
+  var detail: String {
+    guard completed else { return "原片保留 · 可重试导出" }
+    let quality =
+      options.isGIF ? options.gifProfile.label : (options.quality == .high ? "4K" : "1080p")
+    let kind = isClip ? "剪辑副本" : options.scope.label
+    return "\(kind) · \(quality) · \(options.captureFPS) fps · \(options.audioLabel)"
+  }
+  var suggestedName: String {
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.dateFormat = "yyyy-MM-dd-HHmmss"
+    return "\(isClip ? "录屏剪辑" : "录屏")-\(formatter.string(from: created)).\(fileExtension)"
+  }
+
+  // A just-encoded GIF has already been decoded and verified. Don't do it
+  // twice on stop. This cache is deliberately not saved to session.json.
+  fileprivate struct VerifiedGIF: Sendable {
+    let duration: Double
+    let size: CGSize
+    let bytes: Int
+    let modified: Date
+  }
+  fileprivate var verifiedGIF: VerifiedGIF?
+
+  init(id: UUID, directory: URL, created: Date, options: RecordingOptions, completed: Bool,
+       isClip: Bool = false) {
+    self.id = id
+    self.directory = directory
+    self.created = created
+    self.options = options
+    self.completed = completed
+    self.isClip = isClip
+  }
+  static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.id == rhs.id && lhs.directory == rhs.directory && lhs.created == rhs.created
+      && lhs.options == rhs.options && lhs.completed == rhs.completed && lhs.isClip == rhs.isClip
+  }
 }
 enum RecordingFiles {
   struct Metadata: Codable {
-    var version = 1
+    let version: Int
     let id: UUID
     let created: Date
     let options: RecordingOptions
+    var isClip: Bool?
   }
   static var defaultRoot: URL {
     FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
       .appendingPathComponent("Capture/Recordings", isDirectory: true)
   }
-  static func create(root: URL, options: RecordingOptions) throws -> RecordingEntry {
+  static func create(root: URL, options: RecordingOptions, isClip: Bool = false) throws -> RecordingEntry {
     guard options.isValid else { throw RecordingError.message("录屏选项无效。") }
+    let options = options.effective
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     try rejectLink(root)
     guard
@@ -36,9 +81,18 @@ enum RecordingFiles {
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false)
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys]
-    try encoder.encode(Metadata(id: id, created: date, options: options)).write(
-      to: dir.appendingPathComponent("session.json"), options: .atomic)
-    return RecordingEntry(id: id, directory: dir, created: date, options: options, completed: false)
+    // Older builds must not retry an interrupted GIF session as an MP4.
+    let metadata = Metadata(version: options.isGIF ? 2 : 1, id: id, created: date, options: options,
+      isClip: isClip ? true : nil)
+    do {
+      try encoder.encode(metadata).write(
+        to: dir.appendingPathComponent("session.json"), options: .atomic)
+    } catch {
+      _ = rmdir(dir.path)
+      throw error
+    }
+    return RecordingEntry(id: id, directory: dir, created: date, options: options, completed: false,
+      isClip: isClip)
   }
   static func rejectLink(_ url: URL) throws {
     guard try url.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true else {
@@ -61,22 +115,30 @@ enum RecordingFiles {
       else { continue }
       let meta = dir.appendingPathComponent("session.json")
       guard (try? rejectLink(meta)) != nil,
-        let size = try? meta.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= 65536,
-        let data = try? Data(contentsOf: meta),
-        let m = try? JSONDecoder().decode(Metadata.self, from: data), m.version == 1, m.id == id,
+        (try? meta.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
+        let data = try? BoundedFile.read(meta, limit: 65536),
+        let m = try? JSONDecoder().decode(Metadata.self, from: data),
+        m.version == (m.options.isGIF ? 2 : 1), m.id == id,
         m.options.isValid, m.created.timeIntervalSince1970.isFinite,
         m.created.timeIntervalSince1970 > 0, m.created < Date().addingTimeInterval(86400)
       else { continue }
-      let final = dir.appendingPathComponent("recording.mp4")
-      let source = dir.appendingPathComponent("source.mov")
-      let completed = FileManager.default.fileExists(atPath: final.path)
-      let file = completed ? final : source
+      var entry = RecordingEntry(
+        id: id, directory: dir, created: m.created, options: m.options.effective, completed: true,
+        isClip: m.isClip == true)
+      if !FileManager.default.fileExists(atPath: entry.url.path) { entry.completed = false }
+      let file = entry.url
       guard (try? rejectLink(file)) != nil,
-        (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
+        let values = try? file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+        values.isRegularFile == true
       else { continue }
-      result.append(
-        RecordingEntry(
-          id: id, directory: dir, created: m.created, options: m.options, completed: completed))
+      // Don't decode every frame of every GIF in a large recording library.
+      // Full playback validation runs when the user opens a recovered file.
+      if entry.completed && entry.options.isGIF {
+        guard let bytes = values.fileSize, (1...RecordingGIF.maximumBytes).contains(bytes) else {
+          continue
+        }
+      }
+      result.append(entry)
     }
     return result.sorted { $0.created > $1.created }
   }
@@ -94,10 +156,32 @@ enum RecordingFiles {
       as? NSNumber)?.int64Value ?? 0
   }
   static func finish(_ entry: RecordingEntry) async throws -> RecordingEntry {
+    guard !entry.completed, entry.options.isValid else {
+      throw RecordingError.message("请选择待恢复的录屏。")
+    }
     let source = entry.directory.appendingPathComponent("source.mov")
-    let target = entry.directory.appendingPathComponent("recording.mp4")
+    var result = entry
+    result.completed = true
+    let target = result.url
     try rejectLink(entry.directory)
     try rejectLink(source)
+    if entry.options.isGIF {
+      let profile = entry.options.gifProfile
+      let info = try await RecordingGIF.encode(
+        source: source, destination: target, maximumEdge: profile.maximumEdge, fps: profile.fps,
+        maximumSeconds: entry.options.gifSeconds)
+      let properties = try target.resourceValues(forKeys: [
+        .fileSizeKey, .contentModificationDateKey,
+      ])
+      if let bytes = properties.fileSize, let modified = properties.contentModificationDate {
+        result.verifiedGIF = .init(
+          duration: info.duration, size: CGSize(width: info.width, height: info.height),
+          bytes: bytes, modified: modified)
+      }
+      // The encoder publishes its verified sibling atomically or throws.
+      try? FileManager.default.removeItem(at: source)
+      return result
+    }
     let asset = AVURLAsset(url: source)
     let composition = AVMutableComposition()
     let duration = try await asset.load(.duration)
@@ -160,14 +244,30 @@ enum RecordingFiles {
     }
     try FileManager.default.moveItem(at: temp, to: target)
     try? FileManager.default.removeItem(at: source)
-    var result = entry
-    result.completed = true
     return result
   }
-  static func inspect(_ url: URL) async throws -> (
-    duration: Double, size: CGSize, bytes: Int64, audioTracks: Int
-  ) {
+  typealias Info = (duration: Double, size: CGSize, bytes: Int64, audioTracks: Int)
+  static func inspect(_ entry: RecordingEntry) async throws -> Info {
+    guard entry.completed else { throw RecordingError.message("录屏尚未完成。") }
+    try rejectLink(entry.directory)
+    if let cached = entry.verifiedGIF {
+      try rejectLink(entry.url)
+      let values = try entry.url.resourceValues(forKeys: [
+        .fileSizeKey, .contentModificationDateKey,
+      ])
+      if values.fileSize == cached.bytes, values.contentModificationDate == cached.modified {
+        return (cached.duration, cached.size, Int64(cached.bytes), 0)
+      }
+    }
+    return try await inspect(entry.url)
+  }
+  static func inspect(_ url: URL) async throws -> Info {
     try rejectLink(url)
+    if url.pathExtension.lowercased() == "gif" {
+      let info = try RecordingGIF.inspect(url)
+      let bytes = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+      return (info.duration, CGSize(width: info.width, height: info.height), Int64(bytes), 0)
+    }
     let asset = AVURLAsset(url: url)
     let duration = try await asset.load(.duration)
     guard duration.seconds.isFinite, duration.seconds > 0,
@@ -188,7 +288,36 @@ enum RecordingFiles {
       try await asset.loadTracks(withMediaType: .audio).count
     )
   }
+  @MainActor static func copyToPasteboard(_ entry: RecordingEntry, board: NSPasteboard) throws {
+    guard entry.completed else { throw RecordingError.message("录屏尚未完成。") }
+    try rejectLink(entry.directory)
+    try rejectLink(entry.url)
+    board.clearContents()
+    guard board.writeObjects([entry.url as NSURL]) else { throw CaptureFailure.clipboard }
+  }
+  @MainActor static func copyGIFToPasteboard(_ entry: RecordingEntry, board: NSPasteboard)
+    async throws
+  {
+    guard entry.completed, entry.options.isGIF else { throw RecordingError.message("GIF 尚未完成。") }
+    let change = board.changeCount
+    let data = try await Task.detached(priority: .userInitiated) { () throws -> Data? in
+      let info = try await inspect(entry)
+      let limit = 32 * 1024 * 1024
+      guard info.bytes <= limit else { return nil }
+      return try BoundedFile.read(entry.url, limit: limit)
+    }.value
+    try Task.checkCancellation()
+    guard change == board.changeCount else { throw RecordingError.message("剪贴板已变化，请重新复制。") }
+    guard let data else { return try copyToPasteboard(entry, board: board) }
+    let item = NSPasteboardItem()
+    guard item.setData(data, forType: .init(UTType.gif.identifier)),
+      item.setString(entry.url.absoluteString, forType: .fileURL)
+    else { throw CaptureFailure.clipboard }
+    board.clearContents()
+    guard board.writeObjects([item]) else { throw CaptureFailure.clipboard }
+  }
   static func copy(_ source: URL, to target: URL) throws {
+    try rejectLink(source.deletingLastPathComponent())
     try rejectLink(source)
     guard source.standardizedFileURL != target.standardizedFileURL else { return }
     if FileManager.default.fileExists(atPath: target.path) {
@@ -198,7 +327,7 @@ enum RecordingFiles {
       }
     }
     let temp = target.deletingLastPathComponent().appendingPathComponent(
-      ".capture-" + UUID().uuidString + ".mp4")
+      ".capture-" + UUID().uuidString + "." + source.pathExtension)
     defer { try? FileManager.default.removeItem(at: temp) }
     try FileManager.default.copyItem(at: source, to: temp)
     if FileManager.default.fileExists(atPath: target.path) {
